@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ペナルティの重みの決め方</title>
-<meta name="claude:search" content="較正（GA）の目的関数に入れるペナルティの重みをどう決めるかを、図で説明するページ。2つのパラメータが入れ替わっても当てはまりが同じになる問題、重みの大小のトレードオフ、エルボー法やAIC、検証データによる決め方、論文での書き方をまとめる。白地に深い青緑の解説ページ。">
+<meta name="claude:search" content="較正（GA）の目的関数に入れるペナルティの重みをどう決めるかを、図と式で説明するページ。今と新しい案の目的関数の各項、2つのパラメータが入れ替わっても当てはまりが同じになる問題、重みの大小のトレードオフ、エルボー法やAIC、検証データによる決め方、論文での書き方をまとめる。白地に深い青緑の解説ページ。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +28,7 @@ p,li{max-width:72ch}
 .cap{font-size:13px;color:var(--mut);margin-top:6px}
 .box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
 .warn{border-left-color:var(--warn)}
+.eqb{font-size:16px;line-height:2;overflow-x:auto;white-space:nowrap}
 .big{font:700 clamp(30px,5vw,44px)/1 "Noto Sans JP";color:var(--ac)}
 table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}
 th,td{border-bottom:1px solid var(--rule);padding:8px;text-align:left;vertical-align:top}
@@ -50,7 +51,7 @@ html{scroll-padding-top:16px}
 <h1>ペナルティは「解を1つに決める」ためのもの。重みは試して、データで選ぶ</h1>
 <p>k<sub>i</sub> と A<sub>i</sub> は、片方を上げてもう片方を下げると、ほぼ同じ当てはまりになります。データだけでは答えが1つに決まりません。そこで目的関数のペナルティ（罰）を使って、「同じくらい当てはまるなら、基準値に近いほうを選ぶ」ようにします。</p>
 <p>ペナルティの重みを小さくすると当てはまりは良くなりますが、どこかで頭打ちになります。先生の提案は、重みを何通りか（20・10・5・1%）試すこと、そしてエルボー法やAICのように<b>理由を説明できる基準</b>で重みを選ぶことでした。そうすれば、論文で「恣意的に決めた」と言われずに済みます。</p>
-<nav class="nav"><a href="#why">なぜ決まらないか</a><a href="#trade">重みの大小</a><a href="#pct">「1〜10%」の意味</a><a href="#how">重みの決め方</a><a href="#paper">論文での書き方</a><a href="#todo">やること</a></nav>
+<nav class="nav"><a href="#why">なぜ決まらないか</a><a href="#obj">目的関数</a><a href="#trade">重みの大小</a><a href="#pct">「1〜10%」の意味</a><a href="#how">重みの決め方</a><a href="#paper">論文での書き方</a><a href="#todo">やること</a></nav>
 </div>
 <div><div class="fig" id="valley"></div><p class="cap">模式図：等高線はデータの当てはまり（中心ほど良い）。谷が斜めに細長いのは、k<sub>i</sub>↑と A<sub>i</sub>↑がお互いを打ち消すため。同心円はペナルティ（基準点からの距離）。2つが最初に接する点（●）が、選ばれる解です。</p></div>
 </div>
@@ -66,6 +67,46 @@ html{scroll-padding-top:16px}
 <p>観測データは「メッシュ別の世帯数」と「市区町村別の家賃・床面積」だけです。「A<sub>i</sub> を少し上げて、k<sub>i</sub> も少し上げる」と、効果が打ち消し合って、データとの当てはまりがほとんど変わらない組み合わせが、一本の線（谷底）のようにたくさんできます。<b>谷底のどこでも同じくらい当てはまるので、データだけでは1点に決まりません。</b>これを「識別できない」と言います。</p>
 <p>GAはその谷底のどこかに止まりますが、止まる場所は乱数しだいになります。<b>較正11で、ゾーン別の k<sub>i</sub> が乱数の種ごとにほぼ無相関になった（相関0.04〜0.08）のは、まさにこの状態です。</b></p>
 <div class="box">ペナルティ＝「基準値（A<sub>i</sub>=1、k<sub>i</sub>=0.1 など）からどれだけ離れたか」の罰を、損失に足したものです。谷底のどの点も当てはまりは同じなので、罰の小さい点、つまり基準値に一番近い点が選ばれます。これで解が1つに決まります。統計学では「正則化（せいそくか）」と呼ばれ、リッジ回帰と同じ考え方です。</div>
+</section>
+
+<section class="band" id="obj">
+<h2>目的関数はどうなるか</h2>
+<p>GAは「損失」を小さくするパラメータを探します（コードでは <code>-total_loss</code> を最大化。メイン <code>scripts/Fukuoka_LUTI_model_260617.R</code> の L.1024–1038）。</p>
+<h3>今（較正12）</h3>
+<div class="box eqb">損失 ＝ 1.0 × f<sub>世帯</sub> ＋ 0.5 × f<sub>家賃</sub> ＋ 0.3 × f<sub>床</sub><br>
+　　＋ λ × Σ<sub>5変数</sub> ((θ − θ<sub>0</sub>) / θ<sub>0</sub>)<sup>2</sup><br>
+　　＋ λ × 平均<sub>i</sub> ((k<sub>i</sub> − 0.1) / 0.1)<sup>2</sup>　　（λ = 0.05）</div>
+<h3>A<sub>i</sub> を入れた案（先生の助言の形）</h3>
+<div class="box eqb">損失(λ<sub>A</sub>) ＝ 1.0 × f<sub>世帯</sub> ＋ 0.5 × f<sub>家賃</sub> ＋ 0.3 × f<sub>床</sub>　　← データ誤差 D<br>
+　　＋ λ × Σ<sub>5変数</sub> ((θ − θ<sub>0</sub>) / θ<sub>0</sub>)<sup>2</sup>　　← 今と同じ<br>
+　　＋ λ<sub>k</sub> × 平均<sub>i</sub> ((k<sub>i</sub> − 0.1) / 0.1)<sup>2</sup>　　← 今と同じ（λ<sub>k</sub> = 0.05 のまま）<br>
+　　＋ <b>λ<sub>A</sub> × 平均<sub>i</sub> (log A<sub>i</sub>)<sup>2</sup></b>　　← 新しい罰。これを 0.2・0.1・0.05・0.01 と変える</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>項</th><th>中身</th><th>どの方向に引っぱるか</th></tr></thead>
+<tbody>
+<tr><td>f<sub>世帯</sub></td><td>メッシュ別の世帯数（国勢調査2020）と、モデルの世帯数の log の差の2乗。実際の世帯数のシェアで重みづけ</td><td>A<sub>i</sub> と k<sub>i</sub> をデータに合わせて動かす</td></tr>
+<tr><td>f<sub>家賃</sub>・f<sub>床</sub></td><td>市区町村別の家賃・床面積（住宅・土地統計調査2023）との log の差の2乗。市区町村の世帯数で重みづけ</td><td>主に k<sub>i</sub>（市区町村ごと）と5変数を動かす</td></tr>
+<tr><td>5変数の罰</td><td>α<sub>a</sub>, γ<sub>0</sub>, γ<sub>1</sub>, θ<sub>H</sub>, θ<sub>L</sub> の、基準値 (0.3, 0.2, 0.6, 0.1, 2.0) からの相対的なずれ</td><td>基準値へ引き戻す</td></tr>
+<tr><td>k<sub>i</sub> の罰</td><td>k<sub>i</sub> の 0.1 からの相対的なずれを、ゾーン数で平均</td><td>0.1 へ引き戻す</td></tr>
+<tr><td><b>A<sub>i</sub> の罰（新）</b></td><td>log A<sub>i</sub> の2乗をゾーン数で平均。A<sub>i</sub>=1 で0。log をとるので、A=1.2 と A=1/1.2 が同じ大きさの罰になる</td><td>1 へ引き戻す（＝「特別な住みやすさは無い」が基準）</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>λ<sub>A</sub> だけを動かし、λ と λ<sub>k</sub> は今の 0.05 に固定</b>する案です。一度に動かす重みを1つにすると、エルボーが読みやすくなります。λ<sub>k</sub> も動かすなら、λ<sub>A</sub> × λ<sub>k</sub> の組み合わせの格子になり、較正の回数がかけ算で増えます。</li>
+<li>GAで探す値は、5変数＋k<sub>i</sub>（市区町村32グループ）＋A<sub>i</sub>（847ゾーン）＝ <b>884個</b>です。較正11（852個）でゾーン別の値が決まらなかったことを考えると、λ<sub>A</sub> が小さいと A<sub>i</sub> は種ごとにばらばらになる可能性が高いです。それ自体が「λ<sub>A</sub> の下限」を決める材料になります。</li>
+<li>A<sub>i</sub> の平均の水準は v<sub>j</sub>（均衡の効用）と区別できません（全員の A を2倍しても v も2倍になるだけ）。罰で log A<sub>i</sub> を0の周りに引き寄せるので、平均の水準もこの罰で決まります。</li>
+<li>エルボー法で使う縦軸は <b>データ誤差 D だけ</b>（罰を除いた部分）です。罰込みの損失は λ を変えると定義が変わるので、λ どうしで比べられません。</li>
+</ul>
+<h3>λ<sub>A</sub> ごとに記録する値</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>記録する値</th><th>何に使うか</th></tr></thead>
+<tbody>
+<tr><td>D、f<sub>世帯</sub>・f<sub>家賃</sub>・f<sub>床</sub> の内訳</td><td>エルボー法の縦軸。どのデータの当てはまりが改善したか</td></tr>
+<tr><td>λ<sub>A</sub> × 平均(log A<sub>i</sub>)<sup>2</sup> と、損失に占める罰の割合</td><td>先生の「1〜10%」が割合の意味だった場合の確認</td></tr>
+<tr><td>sd(log A<sub>i</sub>)、A<sub>i</sub> の地図</td><td>A<sub>i</sub> がどれだけ散らばったか。地域の並びが解釈できるか</td></tr>
+<tr><td>乱数の種1・2・3での A<sub>i</sub>・k<sub>i</sub> の相関</td><td>解が1つに決まっているか（識別）の確認</td></tr>
+<tr><td>検証データ（通勤OD）での当てはまり</td><td>過学習していないか。λ を選ぶ2つ目の基準</td></tr>
+</tbody></table></div>
+<p class="meta">逆算案（世帯数が合うように A<sub>i</sub> を決める案d）を採る場合、f<sub>世帯</sub> は定義上ほぼ0になり、λ<sub>A</sub> の罰も使いません。そのときは λ<sub>A</sub> の代わりに「A<sub>i</sub> の上限・下限」が決めるべき値になります。先生の助言は、GAで A<sub>i</sub> を探す案（この節の形）を前提にしたものです。</p>
 </section>
 
 <section class="band" id="trade">
@@ -128,7 +169,7 @@ html{scroll-padding-top:16px}
 <div class="scroll"><table class="stack">
 <thead><tr><th>手順</th><th>中身</th><th>メモ</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>λ = 0.2・0.1・0.05・0.01（必要なら 0.005）で、それぞれ較正する</td><td>今のGA（37個）は1回約1時間。A<sub>i</sub> を847個GAに入れると、1回がずっと重くなる</td></tr>
+<tr><td>1</td><td>λ<sub>A</sub> = 0.2・0.1・0.05・0.01（必要なら 0.005）で、それぞれ較正する。λ・λ<sub>k</sub> は 0.05 に固定</td><td>今のGA（37個）は1回約1時間。A<sub>i</sub> を847個GAに入れると、1回がずっと重くなる</td></tr>
 <tr><td>2</td><td>各 λ でデータ誤差・罰・sd(log A<sub>i</sub>)・乱数の種による違いを表にする</td><td>種を変えて同じ解になるかで、識別できているかも見る</td></tr>
 <tr><td>3</td><td>エルボーの位置を読む。可能なら検証データ（通勤OD）の当てはまりも並べる</td><td>2つの基準が同じ λ を指せば説明が強い</td></tr>
 <tr><td>4</td><td>選んだ λ の前後でシナリオの結論が変わらないか確かめる（感度分析）</td><td>論文の頑健性の材料</td></tr>
