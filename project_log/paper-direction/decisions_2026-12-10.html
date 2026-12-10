@@ -68,7 +68,8 @@ code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
 <section class="band">
 <h2>決めること</h2>
 <div class="cards">
-<div class="card"><span class="tag">決定1</span><h3>中間の設定（S4）はどれにするか</h3>
+<div class="card"><span class="tag">決定1 ・ 決定済み（12/10）</span><h3>中間の設定（S4）はどれにするか</h3>
+<p class="rec">決定：K=1・17・46（17＋5千人以上）・全メッシュの4つ。中心地は作成済みです（全メッシュは道路網の都合で K=810）。</p>
 <p>12/02 には暫定で「5千人以上のみ、K=38」と決めていました。ただ、これだと今の17拠点のうち4つしか含まれず、S2 の中に入れ子になりません。</p>
 <ol><li class="rec">推奨：17拠点＋単独5千人以上（K=46）。入れ子になり、行列も作成済みです。</li><li>5千人以上のみ（K=38）。新しく作る必要があります。</li><li>17拠点＋1万人以上（K=32）。11/08に「主」と決めていたもので、較正08があります。</li></ol></div>
 <div class="card"><span class="tag">決定2</span><h3>A<sub>i</sub> の決め方</h3>
@@ -107,8 +108,8 @@ code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
 const sets=[
  {id:"S1",k:"1",name:"天神・博多1つ",d:"50303302 のみ。単核",n:"one"},
  {id:"S2",k:"17",name:"今の17拠点",d:"基準年2021版",n:"17"},
- {id:"S4",k:"46",name:"中間（推奨案）",d:"17＋単独5千人以上",n:"46"},
- {id:"S3",k:"約840",name:"全メッシュ",d:"従業者1人以上",n:"all"}];
+ {id:"S4",k:"46",name:"中間",d:"17＋単独5千人以上（決定）",n:"46"},
+ {id:"S3",k:"810",name:"全メッシュ",d:"従業者1人以上。孤立など32を除く",n:"all"}];
 const N=12,cs=10;
 const rnd=s=>{let x=s;return()=>(x=(x*16807)%2147483647)/2147483647};
 function pts(kind){
