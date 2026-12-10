@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ペナルティの重みの決め方</title>
-<meta name="claude:search" content="較正（GA）の目的関数に入れるペナルティの重みをどう決めるかを、図と式で説明するページ。今と新しい案の目的関数の各項、2つのパラメータが入れ替わっても当てはまりが同じになる問題、重みの大小のトレードオフ、エルボー法やAIC、検証データによる決め方、論文での書き方をまとめる。白地に深い青緑の解説ページ。">
+<meta name="claude:search" content="較正（GA）の目的関数に入れるペナルティの重みをどう決めるかを、図と式で説明するページ。今と新しい案の目的関数の各項、3つの重みの意味と比による解釈の違い、2つのパラメータが入れ替わっても当てはまりが同じになる問題、重みの大小のトレードオフ、エルボー法やAIC、検証データによる決め方、論文での書き方をまとめる。白地に深い青緑の解説ページ。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
 <style>
@@ -51,7 +51,7 @@ html{scroll-padding-top:16px}
 <h1>ペナルティは「解を1つに決める」ためのもの。重みは試して、データで選ぶ</h1>
 <p>k<sub>i</sub> と A<sub>i</sub> は、片方を上げてもう片方を下げると、ほぼ同じ当てはまりになります。データだけでは答えが1つに決まりません。そこで目的関数のペナルティ（罰）を使って、「同じくらい当てはまるなら、基準値に近いほうを選ぶ」ようにします。</p>
 <p>ペナルティの重みを小さくすると当てはまりは良くなりますが、どこかで頭打ちになります。先生の提案は、重みを何通りか（20・10・5・1%）試すこと、そしてエルボー法やAICのように<b>理由を説明できる基準</b>で重みを選ぶことでした。そうすれば、論文で「恣意的に決めた」と言われずに済みます。</p>
-<nav class="nav"><a href="#why">なぜ決まらないか</a><a href="#obj">目的関数</a><a href="#trade">重みの大小</a><a href="#pct">「1〜10%」の意味</a><a href="#how">重みの決め方</a><a href="#paper">論文での書き方</a><a href="#todo">やること</a></nav>
+<nav class="nav"><a href="#why">なぜ決まらないか</a><a href="#obj">目的関数</a><a href="#three">3つの重みの関係</a><a href="#trade">重みの大小</a><a href="#pct">「1〜10%」の意味</a><a href="#how">重みの決め方</a><a href="#paper">論文での書き方</a><a href="#todo">やること</a></nav>
 </div>
 <div><div class="fig" id="valley"></div><p class="cap">模式図：等高線はデータの当てはまり（中心ほど良い）。谷が斜めに細長いのは、k<sub>i</sub>↑と A<sub>i</sub>↑がお互いを打ち消すため。同心円はペナルティ（基準点からの距離）。2つが最初に接する点（●）が、選ばれる解です。</p></div>
 </div>
@@ -107,6 +107,54 @@ html{scroll-padding-top:16px}
 <tr><td>検証データ（通勤OD）での当てはまり</td><td>過学習していないか。λ を選ぶ2つ目の基準</td></tr>
 </tbody></table></div>
 <p class="meta">逆算案（世帯数が合うように A<sub>i</sub> を決める案d）を採る場合、f<sub>世帯</sub> は定義上ほぼ0になり、λ<sub>A</sub> の罰も使いません。そのときは λ<sub>A</sub> の代わりに「A<sub>i</sub> の上限・下限」が決めるべき値になります。先生の助言は、GAで A<sub>i</sub> を探す案（この節の形）を前提にしたものです。</p>
+</section>
+
+<section class="band" id="three">
+<h2>λ・λ<sub>k</sub>・λ<sub>A</sub>：それぞれの意味と、大小の関係</h2>
+<p>3つの罰は、どれも「データで説明しきれない差を、どのパラメータに背負わせるか」を決めています。罰が大きいパラメータは基準値から動きにくくなるので、残った差は罰の小さいパラメータが吸収します。</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>重み</th><th>何についての仮定か</th><th>大きくすると</th><th>小さくすると</th></tr></thead>
+<tbody>
+<tr><td><b>λ</b>（5変数）</td><td>α<sub>a</sub>（家計が住宅に使う割合）、γ（床の供給の仕方）、θ（立地選択・土地利用の感度）は、基準値 (0.3, 0.2, 0.6, 0.1, 2.0) くらいのはず</td><td>都市全体の構造パラメータが基準値に固定される。データに合わない分は k<sub>i</sub>・A<sub>i</sub> が地域ごとに吸収する</td><td>構造パラメータがデータに合わせて動く。基準値に根拠が乏しいなら、こちらが自然</td></tr>
+<tr><td><b>λ<sub>k</sub></b>（供給側）</td><td>建てる条件（費用・規制など）は、市区町村によってあまり違わない（k<sub>i</sub>≈0.1）</td><td>「どこでも同じ条件で建てられる」と仮定することになる。市区町村の家賃・床面積の違いは、需要側（A<sub>i</sub>）や通勤・賃金で説明される</td><td>「この市は建てやすい・建てにくい」という供給側の違いで、家賃・床面積の差を説明する</td></tr>
+<tr><td><b>λ<sub>A</sub></b>（需要側）</td><td>住みやすさ（駅・店・環境など、式に入っていない魅力）は、場所によってあまり違わない（A<sub>i</sub>≈1）</td><td>世帯の分布を、通勤の便・土地・家賃だけで説明しようとする（A<sub>i</sub>なしの今のモデルに近づく）</td><td>メッシュごとの「説明できない人気・不人気」を A<sub>i</sub> が吸収する。当てはまりは良くなるが、A<sub>i</sub> は残差の入れ物にもなる</td></tr>
+</tbody></table></div>
+
+<h3>λ<sub>A</sub> と λ<sub>k</sub> の比が、谷底のどこを選ぶかを決める</h3>
+<p>谷底（同じくらい当てはまる組み合わせ）の上で、罰の合計が一番小さい点が選ばれます。2つの重みが違うと、罰の等高線は円ではなく楕円になり、選ばれる点が谷底に沿って動きます。</p>
+<div class="fig" id="ratio" style="min-height:260px"></div>
+<p class="cap">模式図。青い楕円は罰の等高線（中心の点が基準値）、点線は谷底、●は選ばれる解。楕円が細い向きほど、動くと罰が大きくなります。左：λ<sub>k</sub> が大きい（k は動きにくい）→ 差を A<sub>i</sub> が背負う。中：同じくらい。右：λ<sub>A</sub> が大きい → 差を k<sub>i</sub> が背負う。どれも当てはまりはほぼ同じ。</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>関係</th><th>解の読み方</th><th>論文での意味</th></tr></thead>
+<tbody>
+<tr><td>λ<sub>k</sub> ≫ λ<sub>A</sub></td><td>地域差は主に<b>需要側</b>（住みやすさ）で説明される</td><td>「人気のある場所だから家賃が高い」という解釈。A<sub>i</sub> の地図が主役になる</td></tr>
+<tr><td>λ<sub>k</sub> ≈ λ<sub>A</sub></td><td>需要側と供給側で分け合う</td><td>どちらにも決めつけない中立の扱い（ただし下の「効き方の違い」に注意）</td></tr>
+<tr><td>λ<sub>k</sub> ≪ λ<sub>A</sub></td><td>地域差は主に<b>供給側</b>（建てやすさ）で説明される</td><td>「建てにくい場所だから床が少なく家賃が高い」という解釈。k<sub>i</sub> の地図が主役になる</td></tr>
+</tbody></table></div>
+<p>当てはまりがほぼ同じでも、<b>A<sub>i</sub> と k<sub>i</sub> のどちらに差を背負わせたかで、シナリオでの家賃・床面積の反応や厚生（EV。A<sub>i</sub> が式に入る）が変わる可能性があります。</b>だから比の選び方は、当てはまりの良さだけでは決まりません。結果がその比にどれだけ左右されるかを、感度分析で示す必要があります。</p>
+
+<div class="box warn"><b>同じ λ でも「中立」とは限らない：効き方の違い</b><br>
+罰の大きさは、10%のずれで見るとほぼ同じです。k<sub>i</sub> が10%ずれると ((k−0.1)/0.1)<sup>2</sup> = 0.01、A<sub>i</sub>=1.1 だと (log 1.1)<sup>2</sup> ≈ 0.009 です。<br>
+ところが、データへの効き方は大きく違います。<b>A<sub>i</sub> の10%は付け値家賃を約4割動かします</b>（家賃 ∝ A<sup>1/α<sub>a</sub></sup>、α<sub>a</sub>≈0.29 で 1.1<sup>3.5</sup>≈1.39）。<b>k<sub>i</sub> の10%が床の供給を動かすのは約15〜20%</b>です（床 ∝ k<sup>−γ<sub>1</sub>/(1−γ<sub>1</sub>)</sup>、γ<sub>1</sub>≈0.64 で指数≈1.7）。<br>
+つまり、同じ罰で A<sub>i</sub> のほうがずっと大きくデータを動かせます。<b>λ<sub>A</sub> = λ<sub>k</sub> にすると、GAは A<sub>i</sub> を動かすほうを選びやすくなります。</b>「同じ重み＝公平」と書くと、査読で突かれるおそれがあります。（数字は較正12の α<sub>a</sub>・γ<sub>1</sub> を使った概算です。）</div>
+
+<h3>λ と λ<sub>k</sub> は 0.05 のままでいいか</h3>
+<ul>
+<li><b>λ（5変数）は、今いちばん効いている罰です。</b>較正12（種1）の内訳は、データ誤差 0.277、5変数の罰 0.072、k<sub>i</sub> の罰 0.021 でした。5変数は37個しかなく、乱数の種を変えてもそろっていたので、データでほぼ決まっています。罰が無くても解は1つに決まる見込みが高いです。λ を下げるとデータ誤差がまだ下がる可能性があります。ただし、基準値 x0 の根拠（文献値か、ただの初期値か）しだいです。</li>
+<li><b>λ<sub>k</sub> は、A<sub>i</sub> を入れると意味が変わります。</b>今は k<sub>i</sub> だけが地域差を吸収しているので、識別のための罰です。A<sub>i</sub> が入ると、「A<sub>i</sub> と k<sub>i</sub> の分け方」を決める罰になります（上の比の話）。</li>
+<li>なので、λ<sub>A</sub> だけ動かして λ・λ<sub>k</sub> を 0.05 に固定するのは、<b>「出発点として、較正12と比べられる」</b>という意味では妥当です。でも、それで「λ<sub>k</sub> は決まった」とは言えません。最低限、λ<sub>k</sub> を上下に振った感度分析が要ります。</li>
+</ul>
+
+<h3>進め方の案（3つの重みをどう扱うか）</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>段階</th><th>動かすもの</th><th>固定するもの</th><th>分かること</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>λ<sub>A</sub> = 0.2・0.1・0.05・0.01</td><td>λ = λ<sub>k</sub> = 0.05</td><td>エルボーで λ<sub>A</sub> を選ぶ。較正12と比べられる</td></tr>
+<tr><td>2</td><td>λ<sub>k</sub> = 0.01・0.2（2点だけ）</td><td>段階1で選んだ λ<sub>A</sub>、λ = 0.05</td><td>A<sub>i</sub> の地図・当てはまり・シナリオ結果が、需要側／供給側の分け方にどれだけ左右されるか</td></tr>
+<tr><td>3（任意）</td><td>λ = 0.01・0.2</td><td>段階1・2で選んだ λ<sub>A</sub>・λ<sub>k</sub></td><td>構造パラメータが基準値に引っぱられていないか</td></tr>
+</tbody></table></div>
+<p>3つを全部組み合わせると 4×4×4＝64回の較正（種を変えればさらに×3）になります。そこで、1つずつ動かす（合計8回前後）のが現実的です。段階2で結果が大きく変わる場合だけ、λ<sub>A</sub>×λ<sub>k</sub> の格子に広げます。</p>
+<p class="meta">比を一つの値で表す案もあります。λ<sub>A</sub> = c × λ<sub>k</sub> とし、「全体の強さ」と「需要／供給の比 c」の2つに分けて動かします。論文では「強さはエルボーで、比は感度分析で」と書き分けられます。</p>
 </section>
 
 <section class="band" id="trade">
@@ -217,6 +265,27 @@ function drawElbow(){
  g+=`<text x="${m.l}" y="${m.t-4}" font-size="12" fill="var(--mut)">データ誤差</text>`;
  es.innerHTML=g}
 const ro2=new ResizeObserver(drawElbow);ro2.observe(eh);
+const rh=document.getElementById('ratio'),rs=mk(rh);
+function drawRatio(){
+ const W=rh.clientWidth,H=rh.clientHeight,n=3,pw=W/n,sm=W<520;
+ const cases=[{sx:1,sy:0.35,t:sm?'λk大':'λk ≫ λA'},{sx:1,sy:1,t:sm?'同じ':'λk ≈ λA'},{sx:0.35,sy:1,t:sm?'λA大':'λk ≪ λA'}];
+ let g='';
+ cases.forEach((c,i)=>{
+  const ox=i*pw,cx=ox+pw*0.3,cy=H*0.36,r=Math.min(pw,H)*0.16;
+  g+=`<line x1="${ox+pw*0.08}" y1="${H*0.86}" x2="${ox+pw*0.94}" y2="${H*0.14}" stroke="var(--line)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  for(let k=1;k<=3;k++)g+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*r*c.sx}" ry="${k*r*c.sy}" fill="none" stroke="var(--ac)" opacity="${1-k*0.22}"/>`;
+  g+=`<circle cx="${cx}" cy="${cy}" r="3.5" fill="var(--ac)"/>`;
+  const x1=ox+pw*0.08,y1=H*0.86,x2=ox+pw*0.94,y2=H*0.14,dx=x2-x1,dy=y2-y1;
+  const Ax=1/(c.sx*c.sx),Ay=1/(c.sy*c.sy);
+  const tt=-(Ax*(x1-cx)*dx+Ay*(y1-cy)*dy)/(Ax*dx*dx+Ay*dy*dy);
+  const px=x1+tt*dx,py=y1+tt*dy;
+  g+=`<circle cx="${px}" cy="${py}" r="6" fill="var(--warn)"/>`;
+  g+=`<text x="${ox+pw/2}" y="16" text-anchor="middle" font-size="13" fill="var(--ink)">${c.t}</text>`;
+  if(i<n-1)g+=`<line x1="${ox+pw}" y1="24" x2="${ox+pw}" y2="${H-6}" stroke="var(--rule)"/>`;
+ });
+ g+=`<text x="6" y="${H-4}" font-size="12" fill="var(--mut)">横：A_i　縦：k_i</text>`;
+ rs.innerHTML=g}
+const ro3=new ResizeObserver(drawRatio);ro3.observe(rh);
 }
 </script>
 </body>
