@@ -1,16 +1,17 @@
 # 手段選択（自転車・自動車・鉄道のロジット、駐車場代あり）を、修正前と修正後の道路網で推定し直して比べる
 # 手順は scripts/Fukuoka_modeChoide_260309_copied.R と同じ。違いは駐車場代だけ（下の PKP の注）
-# 前提：PT（H29北部九州圏）の目的・代表交通手段別OD を pt_csv に置く（先生の E: ドライブにあり、このMacには無い）
+# 前提：PT（H29北部九州圏）の目的・代表交通手段別OD（元は先生の E: ドライブの t1208_1000003_all_...csv。同じ表を取り直した）
 # 実行（リポジトリルート）：Rscript project_log/road-network/01_oneway-direction/reestimate_mode_choice.R
 suppressMessages({library(sf); library(dplyr); library(tidyr); library(stringr); library(cppRouting)})
-pt_csv <- "data/raw/pt/t1208_1000003_all_目的代表交通手段別OD交通量.csv"
+pt_csv <- "data/raw/pt/t1266_1000003_all.csv"  # プラットフォームの集計ツール：Bゾーン×目的7区分×代表交通手段8区分（2026-12-10 取得）
 if (!file.exists(pt_csv)) stop("PT の目的・代表交通手段別OD を ", pt_csv, " に置いてから実行する")
 out_dir <- "project_log/road-network/01_oneway-direction"
 
 mesh <- st_read("data/bnd_mesh_wL10_filterd/bnd_mesh_wL10_filterd.shp", quiet = TRUE)
 hh <- st_read("data/processed/実データ：メッシュごと世帯数/household.shp", quiet = TRUE) %>% st_drop_geometry() %>%
   mutate(KEY_CODE = as.character(KEY_CODE))
-mesh <- mesh %>% mutate(KEY_CODE = as.character(KEY_CODE)) %>% left_join(hh, by = "KEY_CODE")
+mesh <- mesh %>% mutate(KEY_CODE = as.character(KEY_CODE)) %>% left_join(hh, by = "KEY_CODE") %>%
+  mutate(household = ifelse(is.na(household), 0, household))  # 世帯数の無いメッシュは0（無いとゾーン内が全部NAで代表点を選べない）
 bz <- st_read("data/raw/H29_Hokubukyusyu_Bzone/H29_hokubukyusyu5PT_Bzone.shp", quiet = TRUE) %>% st_transform(st_crs(mesh))
 bz <- bz[lengths(st_intersects(bz, mesh)) > 0, ]
 
@@ -30,7 +31,8 @@ ptd3 <- ptd %>% left_join(mc, by = "mode") %>% filter(O != 9999, D != 9999, O %i
 zo <- paste0("mc_", sort(unique(ptd3$grd.x))); zd <- paste0("mc_", sort(unique(ptd3$grd.y)))
 
 # 鉄道（道路網と無関係）
-load("data/sgr.rail.xdr"); T.rail <- get_distance_matrix(sgr, from = zo, to = zd, algorithm = "mch")
+load("data/sgr.rail.xdr"); rn <- sgr$dict$ref  # 鉄道網に無いメッシュ（50300426）を代表点とするODは推定から外れる（元も同じ）
+T.rail <- get_distance_matrix(sgr, from = intersect(zo, rn), to = intersect(zd, rn), algorithm = "mch")
 
 # 駐車場代：元は Bゾーン内の地価（公示地価＋地価調査、PT_bnd3.6668）の平均。その中間ファイルが無いので、
 # メインが使うメッシュ地価（LP_mean_2025）の Bゾーン内平均で代える。×0.03/365×12.5（円/日）は元と同じ
