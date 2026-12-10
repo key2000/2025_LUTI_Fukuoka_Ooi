@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中心地とアメニティの計画</title>
+<meta name="claude:search" content="都市モデルの研究計画と判断事項のページ。従業地の数を変える4つの設定の模式図、効用関数にアメニティ項を入れる式、注意点、進め方の表、決めることと推奨を並べる。白地に深い青緑の、報告書風のレイアウト。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。結論→図→判断。
+   IDEA: 中央銀行の報告書のように、罫線と1色のアクセントで読ませる。
+   PICTURE: 従業地の4設定を、同じメッシュ格子に中心地を塗った小さな図4つで並べる。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63。見出しは Noto Serif JP、本文は Noto Sans JP。
+   LAYOUT: 上に結論、図、そのあと判断カード、注意点、進め方。600px以下で1列。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,44px)/1.2 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 24px/1.3 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink)}
+.lead{font-size:17px;max-width:70ch;margin:0}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:24px}
+.set{border-top:1px solid var(--rule);padding-top:10px}
+.set svg{width:100%;height:auto;display:block}
+.set b{font-size:17px}.set p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.k{font:700 28px/1 "Noto Sans JP";color:var(--ac)}
+.eq{background:var(--soft);padding:14px 16px;font-size:17px;overflow-x:auto;border-left:3px solid var(--ac)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.card{border:1px solid var(--rule);padding:18px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card ol{margin:8px 0 0;padding-left:1.3em}.card li{margin:4px 0}
+.rec{color:var(--ac);font-weight:700}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--rule);padding:8px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+ul.notes{padding-left:1.2em;max-width:80ch}ul.notes li{margin:8px 0}
+code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.cards{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<p class="meta">2026-12-10 ・ ブランチ <code>center-scheme-amenity</code> ・ 未確定の計画（project_log）</p>
+<h1>従業地を4通りに変え、効用にアメニティ A<sub>i</sub> を入れる</h1>
+<p class="lead">別のデバイスで書いた12/02の計画と、基準年2021の作業（較正08〜12）を1つのブランチにまとめました。どちらも実装できる見込みです。中心地を作る仕組みはすでにあり、賃金と自転車の行列も解決済みです。決めてほしいことは4つあります（下の「決めること」）。</p>
+<div class="grid4" id="sets"></div>
+<p class="meta" style="margin-top:10px">図は模式図です（格子1マス＝1kmメッシュのつもり。実際の位置ではありません）。</p>
+</section>
+
+<section class="band">
+<h2>アメニティ項：何が変わるか</h2>
+<div class="eq">u<sub>ij</sub> = A<sub>i</sub> · z<sub>ij</sub><sup>α<sub>z</sub></sup> · a<sub>ij</sub><sup>α<sub>a</sub></sup> &nbsp;→&nbsp; 付け値家賃 r<sub>ij</sub> = (A<sub>i</sub> α<sub>0</sub> y<sub>ij</sub> / v<sub>j</sub>)<sup>1/α<sub>a</sub></sup></div>
+<ul class="notes">
+<li><b>A<sub>i</sub> は居住地 i の住みやすさ</b>（駅や店が近い、環境が良いなど、モデルの式に入っていない魅力をまとめた倍率）です。A<sub>i</sub>=1 なら今のモデルと同じになります。</li>
+<li>コード上は <code>r_ij_H</code> の1か所に掛けるだけです。床面積の需要・立地確率・供給は r を通じて自動的に変わります。厚生（EV）の式だけは A<sub>i</sub> で割る形に直します。</li>
+<li><b>今の k<sub>i</sub> は効用ではなく、床の供給側（建てる費用の係数）に入っています。</b>なので A<sub>i</sub>（需要側）と k<sub>i</sub>（供給側）は別のものです。較正12で k<sub>i</sub> を市区町村ごと（32グループ）にしたので、役割を分けられるようになりました。メッシュ別の世帯数は A<sub>i</sub> で、市区町村別の家賃・床面積は k<sub>i</sub> で合わせます。</li>
+<li>注意：家賃は A<sub>i</sub><sup>1/α<sub>a</sub></sup> に比例して変わるので、効きがとても強いです。α<sub>a</sub>≈0.3 だと、A<sub>i</sub>=1.1 で家賃が約1.4倍になります。</li>
+</ul>
+</section>
+
+<section class="band">
+<h2>決めること</h2>
+<div class="cards">
+<div class="card"><span class="tag">決定1</span><h3>中間の設定（S4）はどれにするか</h3>
+<p>12/02 には暫定で「5千人以上のみ、K=38」と決めていました。ただ、これだと今の17拠点のうち4つしか含まれず、S2 の中に入れ子になりません。</p>
+<ol><li class="rec">推奨：17拠点＋単独5千人以上（K=46）。入れ子になり、行列も作成済みです。</li><li>5千人以上のみ（K=38）。新しく作る必要があります。</li><li>17拠点＋1万人以上（K=32）。11/08に「主」と決めていたもので、較正08があります。</li></ol></div>
+<div class="card"><span class="tag">決定2</span><h3>A<sub>i</sub> の決め方</h3>
+<p>較正11では、ゾーン別の値847個をGAで探すと、乱数の種ごとにばらばらになりました（データで決まらない）。A<sub>i</sub> をGAで847個探す案も、同じことになる見込みが高いです。</p>
+<ol><li class="rec">推奨：逆算（案d）。各メッシュの世帯数が実データと一致するように A<sub>i</sub> を反復で決めます。QSM の inversion と同じ考え方です。GAで探すのは37個のまま（較正12と同じ）です。</li><li>共変量（案c）。log A<sub>i</sub> を駅までの距離などで表します。解釈しやすい一方、どの変数を選ぶかで結果が変わります。</li></ol>
+<p style="font-size:14px;color:var(--mut)">案dでは世帯数が定義上ぴったり合ってしまいます。そのため、当てはまりは家賃・床面積と PT調査の通勤ODで評価します。</p></div>
+<div class="card"><span class="tag">決定3</span><h3>S1（天神・博多1つ）での θ<sub>H</sub></h3>
+<p>通勤先が1つしかないと、どこに通勤するかの確率が全員1になります。そのため、立地確率の感度 θ<sub>H</sub> が式から消えて、較正で決められません。</p>
+<ol><li class="rec">推奨：S2 の較正値に固定し、残りの変数を較正します。</li><li>S1 だけ θ<sub>H</sub> を較正の対象から外し、どの値でも同じであることを示します。</li></ol></div>
+<div class="card"><span class="tag">決定4</span><h3>S2「17拠点」はどの版か</h3>
+<p>17拠点の版は2つあります。修論の版（2014年の雇用、中心地メッシュ1つの賃金、直線で集約）と、基準年2021の版（2021年の雇用、領域全体の賃金、所要時間で集約）です。</p>
+<ol><li class="rec">推奨：基準年2021の版（<code>base2021_orig17_time</code>）。4設定とも同じ作り方にそろえます。修論の版は、A<sub>i</sub>=1 で結果が変わらないことを確かめる回帰テストにだけ使います。</li><li>修論の版をそのまま使う。</li></ol></div>
+</div>
+</section>
+
+<section class="band">
+<h2>新しく分かった注意点</h2>
+<ul class="notes">
+<li><b>S3（全メッシュ、約840）は計算が重い。</b>均衡を解く未知数が約840個になり、交通配分のODも 847×約840 になります。GA の中で回せるかは、まず1回分の時間を測ってから判断します。</li>
+<li><b>天神・博多は、モデルの中ではもともと1つの拠点（50303302）です。</b>なので S1 はこのメッシュ1つにします。博多駅のメッシュ（50303303）の従業者は、所要時間での割り当てでこの拠点に入ります。</li>
+<li>12/02 の計画にある <code>active_center_scheme</code> は新しく作らず、既にある <code>model_setup</code> の切り替えを使います。<code>centers_orig17 / E5000 / E10000 / E20000</code> はすでにあります。</li>
+<li>PT調査の通勤OD（検証用）がどこにあるかは、まだ確認していません。</li>
+</ul>
+</section>
+
+<section class="band">
+<h2>進め方（案）</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>段階</th><th>作業</th><th>終わりの目安</th></tr></thead>
+<tbody id="steps"></tbody></table></div>
+<p class="meta" style="margin-top:12px">詳細：<code>project_log/paper-direction/research_plan_center_scheme_amenity.md</code> 第8節、式は <code>amenity_utility_formulas.md</code></p>
+</section>
+
+<script>
+{
+const sets=[
+ {id:"S1",k:"1",name:"天神・博多1つ",d:"50303302 のみ。単核",n:"one"},
+ {id:"S2",k:"17",name:"今の17拠点",d:"基準年2021版",n:"17"},
+ {id:"S4",k:"46",name:"中間（推奨案）",d:"17＋単独5千人以上",n:"46"},
+ {id:"S3",k:"約840",name:"全メッシュ",d:"従業者1人以上",n:"all"}];
+const N=12,cs=10;
+const rnd=s=>{let x=s;return()=>(x=(x*16807)%2147483647)/2147483647};
+function pts(kind){
+ const r=rnd(7),on=new Set();const c=[6,5];
+ if(kind==="one"){on.add(c.join())}
+ else if(kind==="all"){for(let i=0;i<N;i++)for(let j=0;j<N;j++){if(r()>0.12)on.add(i+","+j)}}
+ else{const base=[[6,5],[3,3],[9,2],[2,8],[8,9],[5,10],[10,6],[1,5],[7,1],[4,6],[9,10],[11,4],[3,11],[6,8],[0,1],[11,11],[2,1]];
+  base.forEach(p=>on.add(p.join()));
+  if(kind==="46"){[[5,5],[6,4],[7,5],[6,6],[5,4],[7,6],[4,5],[8,5],[6,3],[5,6],[7,4],[4,4],[3,5],[8,6],[6,7],[5,3],[3,2],[9,3],[8,8],[2,7],[4,9],[10,5],[1,4],[7,9],[9,8],[5,9],[10,7],[3,7],[11,6]].forEach(p=>on.add(p.join()))}}
+ return on}
+document.getElementById('sets').innerHTML=sets.map(s=>{
+ const on=pts(s.n);let cells="";
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){const a=on.has(i+","+j);
+  cells+=`<rect x="${j*cs+1}" y="${i*cs+1}" width="${cs-2}" height="${cs-2}" fill="${a?'var(--ac)':'var(--cell)'}"/>`}
+ return `<div class="set"><svg viewBox="0 0 ${N*cs} ${N*cs}" role="img" aria-label="${s.name}の中心地の模式図">${cells}</svg>
+ <div style="margin-top:8px"><span class="k">K=${s.k}</span></div><b>${s.id} ${s.name}</b><p>${s.d}</p></div>`}).join('');
+const steps=[
+ ["A 中心地をそろえる","S1・S3 の入力を centers_* に追加（S4 は決定1しだい）。S3 は全候補が道路・鉄道網につながっているか確認","4設定の入力ファイルがそろう"],
+ ["B 重さを測る","S3 で LUTIループ1回と均衡計算1回の時間を測る","GA で回せるか判断できる"],
+ ["C A_i を実装","r_ij_H と EV に A_i を入れる（既定は1）。較正結果に A_i を保存できるようにする","A_i=1 のとき、修論版・2021版とも結果が変わらない"],
+ ["D A_i=1 で比較","4設定をそれぞれ較正（較正12の方式、S1 の θ_H は決定3）","H1：パラメータと当てはまりが K で変わるか"],
+ ["E A_i を推定","決定2の方法で A_i を決め、4設定で較正し直す。sd(log A_i) を比べる","H3：A_i の散らばりが K で変わるか"],
+ ["F 検証","PT調査の通勤ODを共通の17領域に集計して比べる","較正に使っていないデータでの当てはまり"]];
+document.getElementById('steps').innerHTML=steps.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>
