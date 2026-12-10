@@ -87,6 +87,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   自動記録、同じ較正での再実行は固定ファイル名で上書き）。詳細は `scenario-analysis/README.md`。
 - **`employment-centers/`** — 従業中心地（`work_zone`）をデータから選び直す検討。文献リスト（`references.md`）と
   作業・ハードルの洗い出し（`plan.md`）。試算を始めたら `NN_短い名前/` で記録する。
+- **`road-network/`** — OSM由来の道路網（`link10`）の不具合の調査と修正。一方通行リンクの向きが全て西→東になっている問題（`01_oneway-direction/`）。
 - **`paper-direction/`** — 論文としてまとめる方向性、指導教員とのやり取り、次のTODO（`notes.md`、日付順に追記）、
   第3章・第4章の素材の下書き（`ch3_ch4_materials.md`、未確定・要確認を含む）。
   モデル改良の動機（例: Stone-Geary型効用関数の検討）もここ。作業の前提となる方針を確認したいときに読む。

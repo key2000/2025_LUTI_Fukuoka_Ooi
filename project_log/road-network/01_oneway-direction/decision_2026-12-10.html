@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>道路網の一方通行の誤り</title>
+<meta name="claude:search" content="道路網データの不具合の調査結果と、直すかどうかの判断ページ。上下線が別の道路がどちらも東向きになっている図、直した場合の数字、残る問題、決めることと推奨を並べる。白地に深い青緑と朱の報告書風。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 不具合報告。結論を先に、証拠、影響、決めること。
+   IDEA: 点検報告書。罫線と1色のアクセント、誤りだけ朱。
+   PICTURE: 中央分離帯のある道路の上下線を描き、「本来」と「今のモデル」で矢印の向きを比べる。
+   COLOUR/TYPE: 白地・墨・深い青緑 #0b5d63・朱 #c2410c。Noto Serif JP 見出し＋Noto Sans JP。
+   LAYOUT: 冒頭に結論と図、数字の表、判断カード2列、やり直す範囲。600px以下で1列。 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--warn:light-dark(#c2410c,#fb923c);--road:light-dark(#d9dee1,#2a3a3f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,42px)/1.25 "Noto Serif JP",serif;margin:0 0 14px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 12px;padding-top:12px;border-top:2px solid var(--ink)}
+p,li{max-width:72ch}
+.meta{color:var(--mut);font-size:14px;margin:0 0 16px}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mut)}
+.box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--rule);padding:8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.card{border:1px solid var(--rule);padding:18px}.card h3{margin:0 0 6px;font-size:17px}
+.card ol{margin:8px 0 0;padding-left:1.3em}.rec{color:var(--ac);font-weight:700}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.cards{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<p class="meta">2026-12-10 ・ <code>project_log/road-network/01_oneway-direction/</code> ・ 判断待ち</p>
+<h1>道路網の一方通行が全部「東向き」になっている。直すべきです</h1>
+<p>全メッシュを中心地にしたら、32メッシュに車で入れないことが分かりました。原因を調べたところ、道路網データ（link10）の一方通行リンク2,659本が、<b>すべて西から東の向き</b>になっていました。元のOSMと比べると51%が逆向きです。OSMそのものの誤りではなく、<b>道路網を作る処理（<code>Fukuoka_OSM_03_copied.R</code>）で、リンクの向きが線の向きではなく座標の並びで決まってしまった</b>とみられます。</p>
+<div class="fig" id="road"></div>
+<p class="cap">上下線が別々に描かれている道路（高速道路・バイパス・中央分離帯のある幹線）の例。今のモデルでは両方とも東向きなので、西へ向かう車は一般道に回ります。例：都市高速環状線、九州自動車道、香椎バイパス、海の中道の志賀島和白線。</p>
+</section>
+
+<section class="band">
+<h2>直すとどれだけ変わるか（試算）</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>指標</th><th>今（link10）</th><th>向きを直した後</th></tr></thead>
+<tbody>
+<tr><td>18拠点への所要時間（混雑なし）</td><td class="n">—</td><td class="n">中央値 −7.0分、平均 −12.2分</td></tr>
+<tr><td>5分以上短くなる組み合わせ</td><td class="n">—</td><td class="n">56%</td></tr>
+<tr><td>出入りできないメッシュ</td><td class="n">58</td><td class="n">19</td></tr>
+<tr><td>モデルに入る居住ゾーン</td><td class="n">848</td><td class="n">873</td></tr>
+</tbody></table></div>
+<p>所要時間は手段選択（車・鉄道・自転車）、通勤先の選択、家賃、混雑、CO₂のすべてに入っています。<b>今までの結果（較正07〜12、シナリオ）にはすべてこの誤りが入っています。</b>差は「誤差の範囲」と言える大きさではありません。</p>
+<div class="box"><b>残る19メッシュは別の原因です。</b>メッシュは「一番近いノード」につながっていて、道路の種類を問いません。そのため、高速道路やランプ、一方通行のバイパスの途中につながったメッシュがあります。高速道路は対象範囲の端で切れていて行き止まりになるので、そこにつながったメッシュは出入りできません。これは「接続先を、高速道路・ランプ以外の、行き来できるノードにする」という規則で直せます（変わるのは約70メッシュ）。</div>
+</section>
+
+<section class="band">
+<h2>決めること</h2>
+<div class="cards">
+<div class="card"><span class="tag">判断1</span><h3>直すか、いつ直すか</h3>
+<ol><li class="rec">推奨：今すぐ直す。4設定の較正を始める前に直します。どうせ較正はやり直すので、今が一番安く直せる時期です。</li><li>直さずに限界として書く（査読で指摘されたら反論できない）。</li></ol></div>
+<div class="card"><span class="tag">判断2</span><h3>直す範囲</h3>
+<ol><li class="rec">推奨：(a) 一方通行の向きを元のOSMに合わせる＋(b) メッシュの接続先の規則を変える。新しいファイル（link11）として作り、link10 は残します。OSMスクリプト全体は流し直さず、link10 を直す短いスクリプトにします。</li><li>(a) だけ（19メッシュは今までどおり除く）。</li></ol></div>
+<div class="card"><span class="tag">判断3</span><h3>手段選択の係数（para）</h3>
+<p>手段選択の推定（<code>Fukuoka_modeChoide_260309_copied.R</code>）も、link10 から作った車・自転車の所要時間を使っています。</p>
+<ol><li class="rec">推奨：再推定する。まず係数がどれだけ変わるかを見て、記録します。</li><li>今の係数のまま使い、限界に書く。</li></ol></div>
+<div class="card"><span class="tag">判断4</span><h3>居住ゾーンが増えること</h3>
+<p>直すと、居住ゾーンが847から約880に増えます（今まで「出られない」ので除いていたゾーンが入る）。</p>
+<ol><li class="rec">推奨：受け入れる。直した道路網で新しい固定リストを作り、4設定とも同じリストを使います。</li><li>今の847に固定する（比較はしやすいが、除く理由が無くなったゾーンを除くことになる）。</li></ol></div>
+</div>
+</section>
+
+<section class="band">
+<h2>直す場合にやり直すもの</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>順番</th><th>やること</th><th>メモ</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>link11 を作る（向きの修正＋接続先の規則）</td><td>変更は記録する（元のコードは先生作）</td></tr>
+<tr><td>2</td><td>道路・自転車の所要時間行列を作り直す（今の <code>data/dists0.xdr</code> 相当と、4設定の <code>centers_*</code>）</td><td>鉄道は別の網なので変わらない</td></tr>
+<tr><td>3</td><td>手段選択の係数を再推定</td><td>判断3</td></tr>
+<tr><td>4</td><td>メインスクリプトが link11 を読むようにする。今の結果と比べる</td><td>交通量・速度・CO₂・EVの変化を記録</td></tr>
+<tr><td>5</td><td>4設定の較正へ（研究計画の段階C〜）</td><td>較正07〜12は「修正前」として残す</td></tr>
+</tbody></table></div>
+<p class="meta">詳細：<code>project_log/road-network/01_oneway-direction/notes.md</code>、確認スクリプト <code>check_oneway_direction.R</code>（約30秒、数字を再現できる）。</p>
+</section>
+
+<script>
+{
+const h=document.getElementById('road'),s=document.createElementNS('http://www.w3.org/2000/svg','svg');h.appendChild(s);
+function draw(){
+ const W=h.clientWidth,H=h.clientHeight,sm=W<520,colW=sm?W:W/2;
+ const panels=[{t:'本来（元のOSM）',dirs:[1,-1],c:['var(--ac)','var(--ac)']},{t:'今のモデル（link10）',dirs:[1,1],c:['var(--ac)','var(--warn)']}];
+ let g='';
+ panels.forEach((p,k)=>{
+  const ox=sm?0:k*colW, oy=sm?k*H/2:0, ph=sm?H/2:H, x0=ox+20, x1=ox+colW-20;
+  const yA=oy+ph*0.42, yB=oy+ph*0.68;
+  g+=`<text x="${x0}" y="${oy+ph*0.16}" font-size="15" font-weight="600" fill="var(--ink)">${p.t}</text>`;
+  [yA,yB].forEach((y,i)=>{
+   g+=`<rect x="${x0}" y="${y-14}" width="${x1-x0}" height="28" fill="var(--road)"/>`;
+   const d=p.dirs[i],n=3;
+   for(let j=0;j<n;j++){const cx=x0+(x1-x0)*(j+0.5)/n,a=d*16;
+    g+=`<path d="M${cx-a} ${y} L${cx+a} ${y} M${cx+a-d*8} ${y-7} L${cx+a} ${y} L${cx+a-d*8} ${y+7}" stroke="${p.c[i]}" stroke-width="3" fill="none"/>`}
+  });
+  g+=`<line x1="${x0}" x2="${x1}" y1="${(yA+yB)/2}" y2="${(yA+yB)/2}" stroke="var(--mut)" stroke-dasharray="6 5"/>`;
+  g+=`<text x="${x0}" y="${yA-20}" font-size="12" fill="var(--mut)">上り線</text><text x="${x0}" y="${yB+30}" font-size="12" fill="${k?'var(--warn)':'var(--mut)'}">${k?'下り線：東向きになっている（西へ行けない）':'下り線'}</text>`;
+  g+=`<text x="${x1}" y="${oy+ph*0.16}" text-anchor="end" font-size="12" fill="var(--mut)">西 ← → 東</text>`;
+ });
+ s.innerHTML=g}
+const ro=new ResizeObserver(draw);ro.observe(h);
+}
+</script>
+</body>
+</html>
