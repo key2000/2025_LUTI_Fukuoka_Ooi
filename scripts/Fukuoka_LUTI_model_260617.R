@@ -329,13 +329,13 @@ if (model_setup != "orig17_2014") {
 
 #dist0のNAメッシュを除く####
 # 列 (従業地 j) の選別
-valid_res_rows <- apply(dists0, 1, function(x) sum(!is.na(x)) > 1)
+valid_res_rows <- apply(dists0, 1, function(x) sum(!is.na(x)) >= min(2, ncol(dists0)))  # 261210: 中心地1つ（K=1）でも全行が消えないように
  # mc_50300426を除外対象に追加
 valid_res_rows["mc_50300426"] <- FALSE
-dists0 <- dists0[valid_res_rows, ]
+dists0 <- dists0[valid_res_rows, , drop = FALSE]
 # 行 (居住地 i) の選別
 valid_work_cols <- apply(dists0, 2, function(x) sum(!is.na(x)) > 1)
-dists0 <- dists0[, valid_work_cols]
+dists0 <- dists0[, valid_work_cols, drop = FALSE]
 
 "mc_50300426" %in% rownames(dists0)
 
@@ -435,8 +435,8 @@ load("data/result.mc02.xdr") # result: mode choice parameters
 load("data/dists0.bike.xdr") # dists0.bike
 if (model_setup != "orig17_2014") load(file.path(setup_dir, "dists0.bike.xdr"))
 # dim(dists0.bike)
-dists0.bike <- dists0.bike[valid_res_rows, ]
-dists0.bike <- dists0.bike[, valid_work_cols]
+dists0.bike <- dists0.bike[valid_res_rows, , drop = FALSE]
+dists0.bike <- dists0.bike[, valid_work_cols, drop = FALSE]
 # dim(dists0)
 # dim(dists0.bike)
 # which(rownames(dists0.bike)!=rownames(dists0))
@@ -457,8 +457,8 @@ dists0 <- dists0.road
 # 260824: dists0.railはkey_code_sf由来のゾーン集合で再構築しており、valid_res_rows/valid_work_cols
 # （道路dists0の元の行数・順序が前提）と行数が一致しない場合があるため、位置ベースではなく
 # 名前ベースで絞り込む（mc_50300426のようにdists0.rail側に元々存在しないゾーンがあっても安全）。
-dists0.rail <- dists0.rail[rownames(dists0.rail) %in% names(valid_res_rows)[valid_res_rows], ]
-dists0.rail <- dists0.rail[, colnames(dists0.rail) %in% names(valid_work_cols)[valid_work_cols]]
+dists0.rail <- dists0.rail[rownames(dists0.rail) %in% names(valid_res_rows)[valid_res_rows], , drop = FALSE]
+dists0.rail <- dists0.rail[, colnames(dists0.rail) %in% names(valid_work_cols)[valid_work_cols], drop = FALSE]
 # which(rownames(dists0.rail)!=rownames(dists0.road))
 # which(colnames(dists0.rail)!=colnames(dists00))
 
