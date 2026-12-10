@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ペナルティの重みの決め方</title>
+<meta name="claude:search" content="較正（GA）の目的関数に入れるペナルティの重みをどう決めるかを、図で説明するページ。2つのパラメータが入れ替わっても当てはまりが同じになる問題、重みの大小のトレードオフ、エルボー法やAIC、検証データによる決め方、論文での書き方をまとめる。白地に深い青緑の解説ページ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 先生の助言を、ゆっくり噛み砕く解説。結論→仕組みの図→決め方→やること。
+   IDEA: 教科書の1節。罫線と1色のアクセント、図に番号を振らず本文の流れで読む。
+   PICTURE: 損失の「谷」の等高線と、ペナルティの同心円が接する点（解が1つに決まる様子）。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63、注意だけ朱 #c2410c。Noto Serif JP 見出し＋Noto Sans JP。
+   LAYOUT: 冒頭は結論（左）と谷の図（右）、600px以下で縦積み。以降は1列の本文と表。 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--warn:light-dark(#c2410c,#fb923c);--line:light-dark(#9fb3b5,#3f5a5f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,42px)/1.25 "Noto Serif JP",serif;margin:0 0 14px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 12px;padding-top:12px;border-top:2px solid var(--ink)}
+h3{font-size:17px;margin:18px 0 4px}
+p,li{max-width:72ch}
+.meta{color:var(--mut);font-size:14px;margin:0 0 16px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mut);margin-top:6px}
+.box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
+.warn{border-left-color:var(--warn)}
+.big{font:700 clamp(30px,5vw,44px)/1 "Noto Sans JP";color:var(--ac)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}
+th,td{border-bottom:1px solid var(--rule);padding:8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
+.nav{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:14px}
+.nav a{color:var(--ac)}
+html{scroll-padding-top:16px}
+@media(max-width:700px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<p class="meta">2026-12-10 ・ 先生の助言のまとめ（聞き取りをもとにした解説。未確定）</p>
+<div class="hero">
+<div>
+<h1>ペナルティは「解を1つに決める」ためのもの。重みは試して、データで選ぶ</h1>
+<p>k<sub>i</sub> と A<sub>i</sub> は、片方を上げてもう片方を下げると、ほぼ同じ当てはまりになります。データだけでは答えが1つに決まりません。そこで目的関数のペナルティ（罰）を使って、「同じくらい当てはまるなら、基準値に近いほうを選ぶ」ようにします。</p>
+<p>ペナルティの重みを小さくすると当てはまりは良くなりますが、どこかで頭打ちになります。先生の提案は、重みを何通りか（20・10・5・1%）試すこと、そしてエルボー法やAICのように<b>理由を説明できる基準</b>で重みを選ぶことでした。そうすれば、論文で「恣意的に決めた」と言われずに済みます。</p>
+<nav class="nav"><a href="#why">なぜ決まらないか</a><a href="#trade">重みの大小</a><a href="#pct">「1〜10%」の意味</a><a href="#how">重みの決め方</a><a href="#paper">論文での書き方</a><a href="#todo">やること</a></nav>
+</div>
+<div><div class="fig" id="valley"></div><p class="cap">模式図：等高線はデータの当てはまり（中心ほど良い）。谷が斜めに細長いのは、k<sub>i</sub>↑と A<sub>i</sub>↑がお互いを打ち消すため。同心円はペナルティ（基準点からの距離）。2つが最初に接する点（●）が、選ばれる解です。</p></div>
+</div>
+</section>
+
+<section class="band" id="why">
+<h2>なぜ k<sub>i</sub> と A<sub>i</sub> が「行き来するだけ」になるのか</h2>
+<p>あるメッシュの世帯数を増やす方法は2通りあります。</p>
+<ul>
+<li><b>A<sub>i</sub>（アメニティ）を上げる</b>：住みたい人が増えます。付け値家賃が上がり、建物も多く建つので、世帯数が増えます（需要側）。</li>
+<li><b>k<sub>i</sub>（建てる費用の係数）を下げる</b>：同じ家賃でも床がたくさん供給されるので、世帯数が増えます（供給側）。</li>
+</ul>
+<p>観測データは「メッシュ別の世帯数」と「市区町村別の家賃・床面積」だけです。「A<sub>i</sub> を少し上げて、k<sub>i</sub> も少し上げる」と、効果が打ち消し合って、データとの当てはまりがほとんど変わらない組み合わせが、一本の線（谷底）のようにたくさんできます。<b>谷底のどこでも同じくらい当てはまるので、データだけでは1点に決まりません。</b>これを「識別できない」と言います。</p>
+<p>GAはその谷底のどこかに止まりますが、止まる場所は乱数しだいになります。<b>較正11で、ゾーン別の k<sub>i</sub> が乱数の種ごとにほぼ無相関になった（相関0.04〜0.08）のは、まさにこの状態です。</b></p>
+<div class="box">ペナルティ＝「基準値（A<sub>i</sub>=1、k<sub>i</sub>=0.1 など）からどれだけ離れたか」の罰を、損失に足したものです。谷底のどの点も当てはまりは同じなので、罰の小さい点、つまり基準値に一番近い点が選ばれます。これで解が1つに決まります。統計学では「正則化（せいそくか）」と呼ばれ、リッジ回帰と同じ考え方です。</div>
+</section>
+
+<section class="band" id="trade">
+<h2>重みが大きいとき・小さいとき</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th></th><th>重みが大きい（例 20%）</th><th>重みが小さい（例 1%）</th></tr></thead>
+<tbody>
+<tr><td>パラメータ</td><td>基準値の近くに引き戻される。A<sub>i</sub> はほぼ1、k<sub>i</sub> はほぼ0.1</td><td>自由に動ける。データに合わせて大きく散らばる</td></tr>
+<tr><td>当てはまり</td><td>悪くなる（データより「基準値らしさ」を優先するため）</td><td>良くなる</td></tr>
+<tr><td>解の安定性</td><td>乱数の種を変えても同じ解になりやすい</td><td>種ごとに違う解になりやすい（較正11の状態）</td></tr>
+<tr><td>危険</td><td>本当にある地域差まで消してしまう</td><td>データのたまたまの凸凹まで A<sub>i</sub> が吸収する（過学習）</td></tr>
+</tbody></table></div>
+<p>先生の「多少大きくていい。でも小さいとフィッティングは良くなる」は、この表の左右の綱引きのことです。<b>重みを下げていくと当てはまりは改善しますが、ある所から先はほとんど良くならなくなります（頭打ち）。</b>頭打ちの先で重みを下げても、パラメータが散らばるだけで得るものがありません。</p>
+</section>
+
+<section class="band" id="pct">
+<h2>「1〜10%」は何の割合か（確認したい点）</h2>
+<p>2通りの読み方があります。今のモデルの値を当てはめると、次のようになります（較正12・種1）。</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>読み方</th><th>意味</th><th>今の値</th></tr></thead>
+<tbody>
+<tr><td>(a) λ そのもの</td><td>データ誤差の重み（世帯数は1.0）に対する、ペナルティの係数 λ</td><td class="n">λ = 0.05（5%）</td></tr>
+<tr><td>(b) 損失に占める罰の割合</td><td>最終的な損失のうち、ペナルティが何%を占めるか</td><td class="n">0.093 ÷ 0.370 ≈ 25%</td></tr>
+</tbody></table></div>
+<p>(a)なら今の設定は先生の範囲内です。(b)なら今は大きめです。「20・10・5%を試す」という話からは、(a) λ を 0.2・0.1・0.05・0.01 と変える意味の可能性が高いと思います。<b>次に先生と話すときに確かめると確実です。</b></p>
+<div class="box warn">注意：λ は「基準値からの相対的なずれの2乗」に掛かる係数です。A<sub>i</sub> を加えると罰の項が1つ増えます（例：λ<sub>A</sub>×平均(log A<sub>i</sub>)<sup>2</sup>）。そのとき、k<sub>i</sub> と A<sub>i</sub> に同じ λ を使うか、別々にするかも決める必要があります。</div>
+</section>
+
+<section class="band" id="how">
+<h2>重みを「恣意的でなく」決める3つの方法</h2>
+<h3>1. エルボー法（L字カーブ）</h3>
+<p>λ を何通りか変えて較正し、横軸に λ、縦軸にデータ誤差をとって点を結びます。λ を小さくすると誤差は下がりますが、どこかで曲線が折れ曲がって平らになります。<b>この「ひじ（elbow）」の位置の λ を選びます。</b>「それ以上重みを下げても当てはまりがほとんど良くならない、一番大きい重み」という説明ができます。先生の言う「頭打ち」の考え方です。</p>
+<div class="fig" id="elbow" style="min-height:300px"></div>
+<p class="cap">模式図（実際の計算結果ではありません）。λ を左（大）から右（小）へ下げると、データ誤差は下がって頭打ちになります。</p>
+<h3>2. AIC などの情報量規準（「期待される当てはまり」）</h3>
+<p>手元のデータへの当てはまりは、パラメータを増やすほど（罰を弱めるほど）必ず良くなります。でもそれは「手元のデータに合わせすぎた」だけかもしれません。AIC（赤池情報量規準）は、<b>新しいデータが来たときに期待できる当てはまり</b>を推定する指標です。</p>
+<div class="box">AIC ≈ （当てはまりの悪さ）＋（実質的なパラメータの数 × 2）<br>当てはまりが良いほど、パラメータが少ないほど小さい。AICが一番小さい λ を選ぶ。</div>
+<p>先生の言う「期待値での当てはまり」はこれのことだと思います。ただし注意点が2つあります。</p>
+<ul>
+<li><b>「実質的なパラメータの数」の数え方が難しい。</b>罰があるとパラメータは自由に動けないので、847個あっても「847個分」ではありません。罰が強いほど実質的な数は少なくなります。GAの較正では、この数を正確に計算するのが難しいです。</li>
+<li>AICは本来、誤差が確率分布に従うと仮定した「尤度」から作ります。今の目的関数（重みつきの log の差の2乗）を尤度として読み替える必要があります。</li>
+</ul>
+<h3>3. 検証データで直接測る（交差検証の考え方）</h3>
+<p>AICが推定しようとしている「新しいデータでの当てはまり」を、実際に測る方法です。較正に使わないデータを取っておき、λ ごとにそのデータへの当てはまりを比べて、一番良い λ を選びます。</p>
+<ul>
+<li>候補1：<b>PT調査の通勤OD</b>（研究計画で検証用にしているデータ）。</li>
+<li>候補2：市区町村をいくつか較正から外し、その家賃・床面積を予測できるか見る。</li>
+</ul>
+<p>過学習していると、手元の当てはまりは良くても、外したデータへの当てはまりは悪くなります。そのため、ちょうど良い λ がはっきり出やすい方法です。AICより説明しやすい一方、計算の回数は増えます。</p>
+</section>
+
+<section class="band" id="paper">
+<h2>論文での書き方（例）</h2>
+<div class="box">「k<sub>i</sub> と A<sub>i</sub> はメッシュ単位では識別できないため、基準値からの乖離に二次の罰則を課した（正則化）。罰則の重み λ は {0.2, 0.1, 0.05, 0.01} で較正を行い、λ を下げてもデータ誤差の改善が小さくなる点（エルボー）を採用した。採用した λ は、較正に用いない通勤ODへの当てはまりでも最良または同等であった。」</div>
+<p>ポイント：①なぜ罰が必要か（識別できない）、②どの範囲を試したか、③どの基準で選んだか、④結果が λ にどれだけ左右されるか（感度分析）、の4つを書けば、恣意的とは言われにくくなります。</p>
+</section>
+
+<section class="band" id="todo">
+<h2>実際にやると（案）</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>手順</th><th>中身</th><th>メモ</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>λ = 0.2・0.1・0.05・0.01（必要なら 0.005）で、それぞれ較正する</td><td>今のGA（37個）は1回約1時間。A<sub>i</sub> を847個GAに入れると、1回がずっと重くなる</td></tr>
+<tr><td>2</td><td>各 λ でデータ誤差・罰・sd(log A<sub>i</sub>)・乱数の種による違いを表にする</td><td>種を変えて同じ解になるかで、識別できているかも見る</td></tr>
+<tr><td>3</td><td>エルボーの位置を読む。可能なら検証データ（通勤OD）の当てはまりも並べる</td><td>2つの基準が同じ λ を指せば説明が強い</td></tr>
+<tr><td>4</td><td>選んだ λ の前後でシナリオの結論が変わらないか確かめる（感度分析）</td><td>論文の頑健性の材料</td></tr>
+</tbody></table></div>
+<p class="meta">確認したいこと：「1〜10%」が(a)(b)どちらの意味か。「エハボー法」は「エルボー法」のことか。</p>
+</section>
+
+<script>
+{
+const ns='http://www.w3.org/2000/svg';
+function mk(host){const s=document.createElementNS(ns,'svg');host.appendChild(s);return s}
+const vh=document.getElementById('valley'),vs=mk(vh);
+function drawValley(){
+ const W=vh.clientWidth,H=vh.clientHeight,cx=W*0.58,cy=H*0.46,ang=-35;
+ let g='';
+ for(let k=1;k<=5;k++){g+=`<ellipse cx="${cx}" cy="${cy}" rx="${k*W*0.085}" ry="${k*H*0.028}" transform="rotate(${ang} ${cx} ${cy})" fill="none" stroke="var(--line)" stroke-width="1.2"/>`}
+ const rad=ang*Math.PI/180,L=W*0.42;
+ g+=`<line x1="${cx-L*Math.cos(rad)}" y1="${cy-L*Math.sin(rad)}" x2="${cx+L*Math.cos(rad)}" y2="${cy+L*Math.sin(rad)}" stroke="var(--line)" stroke-dasharray="5 5"/>`;
+ const px=W*0.2,py=H*0.36;
+ for(let k=1;k<=3;k++)g+=`<circle cx="${px}" cy="${py}" r="${k*Math.min(W,H)*0.09}" fill="none" stroke="var(--ac)" stroke-width="1.4" opacity="${1-k*0.22}"/>`;
+ g+=`<circle cx="${px}" cy="${py}" r="4" fill="var(--ac)"/>`;
+ const tx=cx-W*0.22*Math.cos(rad)+6,ty=cy-W*0.22*Math.sin(rad)+10;
+ g+=`<circle cx="${tx}" cy="${ty}" r="7" fill="var(--warn)"/>`;
+ const sm=W<420;
+ g+=`<text x="${px}" y="${py-Math.min(W,H)*0.27-6}" text-anchor="middle" font-size="12" fill="var(--ac)">基準点（A=1, k=0.1）</text>`;
+ g+=`<text x="${tx+10}" y="${ty+22}" font-size="12" fill="var(--warn)">選ばれる解</text>`;
+ g+=`<text x="${cx+L*Math.cos(rad)-4}" y="${cy+L*Math.sin(rad)-8}" text-anchor="end" font-size="12" fill="var(--mut)">${sm?'谷底':'谷底：どこでも同じくらい当てはまる'}</text>`;
+ g+=`<line x1="28" y1="${H-24}" x2="${W-10}" y2="${H-24}" stroke="var(--ink)"/><line x1="28" y1="${H-24}" x2="28" y2="10" stroke="var(--ink)"/>`;
+ g+=`<text x="${W-10}" y="${H-6}" text-anchor="end" font-size="12" fill="var(--ink)">k_i（大きいほど建てにくい）</text>`;
+ g+=`<text x="14" y="16" font-size="12" fill="var(--ink)" transform="rotate(-90 14 16)" text-anchor="end">A_i（住みやすさ）</text>`;
+ vs.innerHTML=g}
+const ro1=new ResizeObserver(drawValley);ro1.observe(vh);
+const eh=document.getElementById('elbow'),es=mk(eh);
+const lam=[0.2,0.1,0.05,0.02,0.01,0.005],err=[0.42,0.33,0.285,0.268,0.263,0.261];
+function drawElbow(){
+ const W=eh.clientWidth,H=eh.clientHeight,m={l:46,r:16,t:16,b:40},iw=W-m.l-m.r,ih=H-m.t-m.b;
+ const x=i=>m.l+iw*i/(lam.length-1),y=v=>m.t+ih*(1-(v-0.24)/(0.44-0.24));
+ let g='';
+ [0.25,0.3,0.35,0.4].forEach(v=>{g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${v.toFixed(2)}</text>`});
+ g+=`<polyline points="${err.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--ac)" stroke-width="2.5"/>`;
+ err.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="${i===2?7:4}" fill="${i===2?'var(--warn)':'var(--ac)'}"/>`;
+  g+=`<text x="${x(i)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="var(--ink)">${lam[i]}</text>`});
+ g+=`<text x="${x(2)+10}" y="${y(err[2])-12}" font-size="12" fill="var(--warn)">ひじ（ここを選ぶ）</text>`;
+ g+=`<text x="${W-m.r}" y="${H-4}" text-anchor="end" font-size="12" fill="var(--mut)">λ（左ほど罰が強い）</text>`;
+ g+=`<text x="${m.l}" y="${m.t-4}" font-size="12" fill="var(--mut)">データ誤差</text>`;
+ es.innerHTML=g}
+const ro2=new ResizeObserver(drawElbow);ro2.observe(eh);
+}
+</script>
+</body>
+</html>
