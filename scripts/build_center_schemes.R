@@ -8,7 +8,7 @@ suppressMessages({library(sf); library(dplyr); library(tidyr); library(cppRoutin
 load("data/osm/link10.xdr"); load("data/osm/node10.xdr"); load("data/key_code_sf.xdr")
 load("data/osm/rail_network.xdr"); load("data/osm/rail_network.nodes.xdr")
 load("data/dists0.xdr"); zones_all <- rownames(dists0)
-# 居住ゾーンは全設定で固定：今のメインと同じ847（今の中心地に2つ以上届く行、mc_50300426 を除く）
+# 居住ゾーンは全設定で固定：メインと同じ（今の中心地に2つ以上届く行、mc_50300426 を除く）。道路網の修正（261210）後は883
 res_fixed <- setdiff(zones_all[rowSums(!is.na(dists0)) > 1], "mc_50300426")
 
 rd <- function(p, cols) {
@@ -83,9 +83,7 @@ for (nm in names(cand)) {
   stopifnot(all(ce0 %in% nodes$Node))
   road0 <- get_distance_matrix(g_road, from = zones_all, to = ce0, algorithm = "mch")[, ce0, drop = FALSE]
   # 道路網で孤立した候補は除く。メインの valid_work_cols と同じ基準（2ゾーン以上から届く）を、固定の居住ゾーンで数える
-  # （島など別の道路網にある候補は、居住ゾーンに入らない孤立メッシュからしか届かないので除かれる）
-  # さらに、居住ゾーンの半数以上から届かない候補も除く（50303278 など約10メッシュのまとまりは、外へは出られるが
-  # 外から入れない。OSM の一方通行の向きの問題とみられる。notes.md 参照）
+  # さらに、居住ゾーンの半数以上から届かない候補も除く（道路網の修正前は一方通行の誤りで32候補が該当した。修正後は0）
   reach <- colSums(!is.na(road0[res_fixed, , drop = FALSE]))
   cen <- cen0[reach > length(res_fixed) / 2]; ce <- paste0("mc_", cen)
   dropped <- setdiff(cen0, cen)

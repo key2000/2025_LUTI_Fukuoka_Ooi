@@ -143,7 +143,9 @@ pt3.newseg2=rbind(pt3.newseg %>% mutate(osm_id=paste0(osm_id,"_",seg1)) %>% .[-w
 system.time({ # 51.26   
   link3 = rbind(pt3.orgseg,pt3.newseg2) %>% 
     group_by(osm_id) %>% 
-    summarize(ID1=first(ID),ID2=last(ID),name=first(name),highway=first(highway),nlane=first(nlane),maxspeed =first(maxspeed),oneway=first(oneway)) %>%
+    summarize(ID1=first(ID),ID2=last(ID),name=first(name),highway=first(highway),nlane=first(nlane),maxspeed =first(maxspeed),oneway=first(oneway),
+              do_union=F) %>%  # 261210: do_union=F を追加。無いと点が座標順（西→東）に並び替わり、一方通行の向きが逆になっていた（project_log/road-network/01）
+    filter(ID1!=ID2) %>%  # 261210: 両端が同じ点の区間は、以前は union で POINT になり下の行で落ちていた。do_union=F でも同じく落とす
     filter(st_geometry_type(.) == "MULTIPOINT") %>%
     st_cast("LINESTRING")
 })
@@ -425,12 +427,22 @@ mesh.Fukuoka.uea2=st_transform(mesh.Fukuoka.uea2.0,st_crs(link7))
 # centeroid of mesh
 mesh.Fukuoka.uea2.cnt=st_centroid(mesh.Fukuoka.uea2)
 
-system.time({ # 2.27  
-  distm=st_distance(mesh.Fukuoka.uea2.cnt,node7)
+# 261210: 接続先を、高速道路・ランプ以外の道路があり、互いに行き来できる最大の成分（強連結）にあるノードに限る（project_log/road-network/01）
+ramp_types=c("motorway","motorway_link","trunk_link","primary_link","secondary_link","tertiary_link")
+lk7=st_drop_geometry(link7)
+two=is.na(lk7$oneway) | lk7$oneway!="yes"
+g7=igraph::graph_from_data_frame(rbind(lk7[,c("ID1","ID2")], setNames(lk7[two,c("ID2","ID1")],c("ID1","ID2"))), directed=TRUE)
+scc7=igraph::components(g7,"strong")
+main7=names(scc7$membership)[scc7$membership==which.max(scc7$csize)]
+ok7=unique(c(lk7$ID1[!lk7$highway%in%ramp_types], lk7$ID2[!lk7$highway%in%ramp_types]))
+node7.ok=node7[node7$nodeID%in%intersect(ok7,main7),]
+
+system.time({ # 2.27
+  distm=st_distance(mesh.Fukuoka.uea2.cnt,node7.ok)
 })
 
 tI=apply(distm,1,which.min)
-aa1=node7[tI,] %>% dplyr::select(nodeID) %>% mutate(linkID=paste0("acl_",formatC(1:length(tI),width=3,flag="0"))) #%>% rename(ID=osm_id.y)
+aa1=node7.ok[tI,] %>% dplyr::select(nodeID) %>% mutate(linkID=paste0("acl_",formatC(1:length(tI),width=3,flag="0"))) #%>% rename(ID=osm_id.y)
 aa2=mesh.Fukuoka.uea2.cnt %>% mutate(MeshCode=paste0("mc_",KEY_CODE),linkID=paste0("acl_",formatC(1:length(tI),width=3,flag="0"))) %>% rename(nodeID=MeshCode) %>% select(nodeID,linkID,geometry)
 aa3=rbind(aa1,aa2) %>% arrange(linkID) %>% select(linkID,nodeID,geometry)
 
@@ -622,7 +634,7 @@ check.df=rbind(oneway0[,c("ID1","ID2")] %>% st_drop_geometry(),oneway0 %>% renam
 check.n=check.df %>% group_by(ID1,ID2) %>% summarise(n=n())
 # unique(check.n$n)
 tI=which(check.n$n==2)
-link9$oneway[which(link9$ID1%in%check.n$ID1[tI] &link9$ID2%in%check.n$ID2[tI])]="yes" # 両方向存在するリンクは一方通行とする
+link9$oneway[which(paste(link9$ID1,link9$ID2)%in%paste(check.n$ID1[tI],check.n$ID2[tI]))]="yes" # 両方向存在するリンクは一方通行とする。261210: ID1・ID2 を別々に %in% していたため無関係のリンクも一方通行になっていた。組で照合に修正
 
 oneway0=link9[link9$oneway=="no",]
 

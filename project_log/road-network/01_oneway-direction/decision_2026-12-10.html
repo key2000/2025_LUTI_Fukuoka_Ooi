@@ -41,7 +41,7 @@ code{font-size:14px;background:var(--soft);padding:0 4px;overflow-wrap:anywhere}
 </head>
 <body>
 <section class="band">
-<p class="meta">2026-12-10 ・ <code>project_log/road-network/01_oneway-direction/</code> ・ 判断待ち</p>
+<p class="meta">2026-12-10 ・ <code>project_log/road-network/01_oneway-direction/</code> ・ <b>決定：判断1〜4 すべて推奨どおり。同日に修正済み</b>（結果は notes.md の「修正」）</p>
 <h1>道路網の一方通行が全部「東向き」になっている。直すべきです</h1>
 <p>全メッシュを中心地にしたら、32メッシュに車で入れないことが分かりました。原因を調べたところ、道路網データ（link10）の一方通行リンク2,659本が、<b>すべて西から東の向き</b>になっていました。元のOSMと比べると51%が逆向きです。OSMそのものの誤りではなく、<b>道路網を作る処理（<code>Fukuoka_OSM_03_copied.R</code>）で、リンクの向きが線の向きではなく座標の並びで決まってしまった</b>とみられます。</p>
 <div class="fig" id="road"></div>

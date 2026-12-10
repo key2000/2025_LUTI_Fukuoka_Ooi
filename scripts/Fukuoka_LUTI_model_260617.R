@@ -1219,6 +1219,8 @@ theta_H <- best_params_global["theta_H"]
 theta_L <- best_params_global["theta_L"]
 
 k_i <- calib_result$k_i
+# 261210: 長さ違いは黙って使い回されるので止める（道路網の修正前の較正は847、修正後の居住ゾーンは883。project_log/road-network/01）
+if (length(k_i) != nz_res) stop("k_i の長さ ", length(k_i), " が居住ゾーン数 ", nz_res, " と違う。この道路網で較正をやり直す")
 # k_iが正しく代入されているか確認
 length(k_i)
 range(k_i, na.rm = TRUE)
