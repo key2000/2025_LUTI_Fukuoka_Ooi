@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中心地の段階：842拠点をどう扱うか</title>
+<meta name="claude:search" content="都市モデルの従業中心地を4通りに変えたときの計算時間と、その遅さへの対処を判断するための説明ページ。行列の図、時間の棒グラフ、数値微分と式の微分を比べる図、選択肢と推奨を並べる。白地に深い青緑の報告書風レイアウト。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。結論→図→判断。前回の判断ページと同じ見た目。
+   IDEA: 実験ノートの1ページ。罫線と1色のアクセントで読ませる。
+   PICTURE: 「1つずつ動かして測る」と「式で計算する」を左右に並べた図。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63、注意は朱 #b4432b。見出し Noto Serif JP、本文 Noto Sans JP。
+   LAYOUT: 結論と判断を最初に、そのあと各図。600px以下で1列。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e);--warn:light-dark(#b4432b,#f08a6f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,42px)/1.2 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink);text-wrap:balance}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.lead{font-size:17px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Noto Sans JP",sans-serif;fill:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}
+.card{border:1px solid var(--rule);padding:16px 18px}
+.card h3{margin:0 0 6px}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+.tag.done{color:var(--mut);border-color:var(--mut)}
+.rec{color:var(--ac);font-weight:700}
+.eq{background:var(--soft);padding:12px 16px;border-left:3px solid var(--ac);margin:10px 0 14px;overflow-x:auto}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+.note{font-size:14px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+tr.me td{background:var(--soft)}
+.bars{margin:10px 0 6px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 7.5em;gap:10px;align-items:center;margin:8px 0}
+.bar .t{height:22px;background:var(--cell);position:relative}
+.bar .t i{position:absolute;inset:0 auto 0 0;background:var(--ac)}
+.bar.bad .t i{background:var(--warn)}
+.bar .v{font-variant-numeric:tabular-nums;white-space:nowrap}
+.opt{border-top:1px solid var(--rule);padding:12px 0}
+.opt b{font-size:17px}
+code{font-size:.92em;background:var(--cell);padding:0 4px;overflow-wrap:anywhere}
+pre{background:var(--cell);padding:10px 12px;overflow-x:auto;font-size:14px;line-height:1.5}
+@media(max-width:600px){.cards,.two{grid-template-columns:1fr}.bar{grid-template-columns:5.5em minmax(0,1fr) 6.5em;font-size:14px}table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<div class="band">
+<h1>中心地の段階：4設定とも動く。842拠点だけ遅すぎるので、扱いを決めたい</h1>
+<p class="meta">2026-12-11 ・ ブランチ center-scheme-amenity ・ 未確定（project_log/employment-centers/02_main-integration）</p>
+<p class="lead">直した道路網で、従業地の4設定（中心地 1・18・47・842）をメインスクリプトに入れて動かしました。4つともエラーなく最後まで動きます。ただし842拠点だけは、較正の評価1回に約14分かかり、このままでは較正（GA）できません。</p>
+<p class="lead">決めてほしいのは2つです。<b>① 842拠点の遅さにどう対処するか</b>（新しい判断）と、<b>② 判断4：「18拠点」はどの版を使うか</b>（前回のページから持ち越し）です。</p>
+</div>
+
+<div class="band">
+<h2>判断1〜4のうち、中心地の段階に関係するのは1と4</h2>
+<p>前回のページの判断4つを、どの段階の話かで分けるとこうなります。判断2と3は中心地ではなく、あとの段階の話です。</p>
+<table>
+<thead><tr><th>判断</th><th>内容</th><th>どの段階の話か</th><th>状態</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>中間の設定をどれにするか</td><td><b>中心地</b>（段階A）</td><td>決定済み：K=1・18・47・842</td></tr>
+<tr class="me"><td>4</td><td>「18拠点」は修論の版か、基準年2021の版か</td><td><b>中心地</b>（どの入力で較正するか）</td><td>未決定 → 下で判断</td></tr>
+<tr class="me"><td>新</td><td>842拠点の遅さへの対処</td><td><b>中心地</b>（段階B：重さを測った結果）</td><td>未決定 → 下で判断</td></tr>
+<tr><td>3</td><td>K=1 の θ<sub>H</sub> をどうするか</td><td>較正（段階D）</td><td>未決定。較正の前に</td></tr>
+<tr><td>2</td><td>アメニティ A<sub>i</sub> の決め方</td><td>アメニティ（段階E）</td><td>未決定。段階Eの前に</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="band">
+<h2>決めてほしいこと</h2>
+<div class="cards">
+<div class="card">
+<span class="tag">新しい判断</span>
+<h3>842拠点の遅さにどう対処するか</h3>
+<p><span class="rec">推奨：案A＋B（計算のやり方を速くする）。</span>答えは変えずに、均衡を解くときの「表」の作り方を変えます（下の図で説明）。まず18拠点で、今のやり方と同じ答えが出るかを確かめてから使います。</p>
+<p class="note">それでも重すぎたら、案C（中心地を減らす）か案D（842は較正しない）に切り替えます。</p>
+</div>
+<div class="card">
+<span class="tag">判断4（持ち越し）</span>
+<h3>「18拠点」はどの版を使うか</h3>
+<p><span class="rec">推奨：基準年2021の版（base2021_orig17_time）。</span>2021年の雇用、所要時間で集約、領域全体の賃金です。4設定ともこの作り方にそろいます。</p>
+<p class="note">修論の版（2014年の雇用、直線で集約）は、A<sub>i</sub>=1 で結果が変わらないことを確かめる回帰テストにだけ使います。</p>
+</div>
+</div>
+</div>
+
+<div class="band">
+<h2>今どこまで進んだか</h2>
+<svg viewBox="0 0 900 150" role="img" aria-label="段階AからFの進み具合">
+<g font-size="15">
+<g><rect x="10" y="30" width="135" height="70" fill="var(--ac)"/><text x="77" y="58" text-anchor="middle" fill="#fff" style="fill:#fff">A 中心地を作る</text><text x="77" y="82" text-anchor="middle" style="fill:#fff" font-size="13">済</text></g>
+<g><rect x="155" y="30" width="135" height="70" fill="var(--ac)"/><text x="222" y="58" text-anchor="middle" style="fill:#fff">B 重さを測る</text><text x="222" y="82" text-anchor="middle" style="fill:#fff" font-size="13">済（今回）</text></g>
+<g><rect x="300" y="30" width="135" height="70" fill="none" stroke="var(--warn)" stroke-width="3"/><text x="367" y="58" text-anchor="middle">842の対処</text><text x="367" y="82" text-anchor="middle" font-size="13" style="fill:var(--warn)">← ここで判断</text></g>
+<g><rect x="445" y="30" width="135" height="70" fill="var(--cell)"/><text x="512" y="58" text-anchor="middle">C A<tspan baseline-shift="sub" font-size="11">i</tspan> を入れる</text><text x="512" y="82" text-anchor="middle" font-size="13" style="fill:var(--mut)">既定値1</text></g>
+<g><rect x="590" y="30" width="135" height="70" fill="var(--cell)"/><text x="657" y="58" text-anchor="middle">D 4設定で較正</text><text x="657" y="82" text-anchor="middle" font-size="13" style="fill:var(--mut)">判断3・4が必要</text></g>
+<g><rect x="735" y="30" width="155" height="70" fill="var(--cell)"/><text x="812" y="58" text-anchor="middle">E A<tspan baseline-shift="sub" font-size="11">i</tspan> を逆算</text><text x="812" y="82" text-anchor="middle" font-size="13" style="fill:var(--mut)">判断2が必要</text></g>
+</g>
+<text x="10" y="132" font-size="13" style="fill:var(--mut)">段階F（PT調査の通勤ODで検証）は最後。</text>
+</svg>
+</div>
+
+<div class="band">
+<h2>メインスクリプトで直したこと（K=1 が動かなかった）</h2>
+<p>メインには「車でどの中心地にも行けない孤立した居住ゾーンを落とす」処理があります。所要時間の表（行＝居住ゾーン883、列＝中心地）を1行ずつ見て、<b>行ける中心地が2つ以上</b>の行だけを残していました。</p>
+<div class="two">
+<svg viewBox="0 0 420 250" role="img" aria-label="K=18とK=1での条件の違い">
+<text x="10" y="20" font-size="14" font-weight="700">K=18：行ける中心地を数える</text>
+<g id="row"></g>
+<g font-size="12">
+<rect x="10" y="32" width="270" height="22" fill="var(--cell)"/><text x="290" y="48">18個 → 残す</text>
+<rect x="10" y="58" width="270" height="22" fill="var(--cell)"/><text x="290" y="74">18個 → 残す</text>
+<rect x="10" y="84" width="270" height="22" fill="var(--cell)"/><rect x="10" y="84" width="255" height="22" fill="none" stroke="var(--warn)" stroke-dasharray="4 3"/><text x="290" y="100" style="fill:var(--warn)">0個（孤立）→ 落とす</text>
+</g>
+<text x="10" y="150" font-size="14" font-weight="700">K=1：列が1つしかない</text>
+<g font-size="12">
+<rect x="10" y="162" width="15" height="22" fill="var(--cell)"/><text x="40" y="178">1個 →「2つ以上」を満たさない → 落とす</text>
+<rect x="10" y="188" width="15" height="22" fill="var(--cell)"/><text x="40" y="204">1個 → 落とす</text>
+<text x="40" y="234" style="fill:var(--warn)" font-weight="700">883ゾーンが全部消えていた</text>
+</g>
+</svg>
+<div>
+<p>K=1 では列が1つなので、どの行も最大1つしか数えられず、全部消えていました。条件を「2つ以上。ただし中心地が2つ未満なら全部」に変えました。</p>
+<pre># L.332 前
+sum(!is.na(x)) &gt; 1
+# 後
+sum(!is.na(x)) &gt;= min(2, ncol(dists0))</pre>
+<p>もう1つは、Rの性質です。表から列を選んで<b>1列だけ</b>になると、Rは勝手に「表」をやめて「数字の並び」に変えます。行の名前（メッシュコード）も消えるので、後ろの計算が壊れます。<code>drop = FALSE</code>（1列でも表のままにする）を6か所に付けました。</p>
+<p class="note">K=18・47・842 は、どちらの修正でも今までと同じ結果です。</p>
+</div>
+</div>
+</div>
+
+<div class="band">
+<h2>評価1回の時間：842拠点だけ桁違い</h2>
+<p>較正（GA）は、パラメータを変えながら「土地利用⇄交通のループ」を何度も回して、実データとのずれ（評価値）を計算します。その1回分の時間です。</p>
+<div class="bars">
+<div class="bar"><span>K=1</span><span class="t"><i style="width:0.6%"></i></span><span class="v">0.0秒</span></div>
+<div class="bar"><span>18拠点</span><span class="t"><i style="width:1%"></i></span><span class="v">0.5秒</span></div>
+<div class="bar"><span>47拠点</span><span class="t"><i style="width:1.5%"></i></span><span class="v">1.7秒</span></div>
+<div class="bar bad"><span>842拠点</span><span class="t"><i style="width:100%"></i></span><span class="v">824秒（14分）</span></div>
+</div>
+<p class="note">GA を 50個体×300世代（評価15,000回）で回すと：18拠点は約2時間、47拠点は約7時間、842拠点は1コアで約140日、並列にしても1か月前後です。</p>
+</div>
+
+<div class="band">
+<h2>なぜ遅いのか：均衡を解くときの「表」づくり</h2>
+<p>土地利用モデルは、各中心地の効用水準 v<sub>j</sub> を、<b>モデルの従業者数 L<sub>j</sub> が実際の従業者数と全中心地で一致する</b>ように決めます。842拠点なら、未知数842個・式842本の連立方程式です。</p>
+<p>解く道具（<code>nleqslv</code>）は、山登りのように少しずつ答えに近づきます。近づく方向を決めるのに、<b>「どの v を上げると、どの L がどれだけ変わるか」の表</b>を使います。この表をヤコビ行列と呼びます（842行×842列）。</p>
+<svg viewBox="0 0 900 300" role="img" aria-label="表を1列ずつ動かして測るやり方">
+<text x="10" y="22" font-size="15" font-weight="700">今のやり方：1つずつ動かして、モデル全体を計算し直す</text>
+<g font-size="13">
+<rect x="10" y="40" width="150" height="56" fill="var(--soft)" stroke="var(--ac)"/><text x="85" y="64" text-anchor="middle">v₁ だけ少し上げる</text><text x="85" y="84" text-anchor="middle" style="fill:var(--mut)">ほかは そのまま</text>
+<path d="M165 68h40" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="210" y="40" width="200" height="56" fill="var(--cell)"/><text x="310" y="64" text-anchor="middle">モデル全体を計算</text><text x="310" y="84" text-anchor="middle" style="fill:var(--mut)">883×842 の表で 約0.02秒</text>
+<path d="M415 68h40" stroke="var(--ink)" marker-end="url(#ar)"/>
+<text x="462" y="64">L₁…L₈₄₂ がどう変わったか</text><text x="462" y="84" style="fill:var(--mut)">→ 表の1列目ができる</text>
+<text x="10" y="128">これを v₂, v₃ … v₈₄₂ まで <tspan font-weight="700" style="fill:var(--warn)">842回</tspan> くり返して、表が1枚できる</text>
+</g>
+<g transform="translate(10,150)" font-size="13">
+<rect width="880" height="34" fill="var(--cell)"/>
+<rect width="836" height="34" fill="var(--warn)" opacity=".85"/>
+<text x="12" y="22" style="fill:#fff">均衡を解く（nleqslv）95%：表を 1回の解で5枚 × ループ10回 ＝ 約4万回のモデル計算</text>
+<text x="845" y="22" font-size="12">他</text>
+<text x="0" y="56" style="fill:var(--mut)">評価1回 845秒の内訳（Rprof で測定）。交通配分は1回0.6秒で、ほぼ効いていない。</text>
+<text x="0" y="82" style="fill:var(--mut)">18拠点なら表1枚は18回の計算で済むので速い。表の大きさが中心地の数の2乗で増えるのが原因。</text>
+</g>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>
+</svg>
+</div>
+
+<div class="band">
+<h2>「式で書く」とは：測る代わりに、微分の式で計算する</h2>
+<div class="two">
+<svg viewBox="0 0 420 300" role="img" aria-label="傾きを測る方法と式で求める方法">
+<text x="10" y="20" font-size="14" font-weight="700">たとえば y = x² の x=3 での傾き</text>
+<path d="M40 270 L390 270 M40 270 L40 40" stroke="var(--mut)"/>
+<path d="M40 270 Q 215 270 390 50" fill="none" stroke="var(--ink)" stroke-width="2"/>
+<circle cx="250" cy="190" r="5" fill="var(--ac)"/>
+<path d="M160 260 L340 120" stroke="var(--ac)" stroke-width="2"/>
+<text x="258" y="208" font-size="13">x=3</text>
+<g font-size="13">
+<text x="40" y="48" style="fill:var(--warn)">測る：(3.001)² − 3² を計算して割る</text>
+<text x="40" y="68" style="fill:var(--warn)">→ 傾きを1つ知るのに、計算を1回</text>
+<text x="40" y="96" style="fill:var(--ac)">式：微分すると 2x なので 2×3 = 6</text>
+<text x="40" y="116" style="fill:var(--ac)">→ 計算し直さずに一発</text>
+</g>
+</svg>
+<div>
+<p>今は、表の842列を「少し動かして測る」で作っています。でも、L<sub>j</sub> がどう計算されるかは全部コードに書いてあります。なので、v を動かしたときの L の変化も、<b>微分して式で書けます</b>。</p>
+<p>モデルの中で、v から L までは次の順につながっています。どの段も、微分の形が決まっています。</p>
+<div class="eq">v<sub>j</sub> → 家賃 r<sub>ij</sub> → 通勤先の確率 P<sub>j|i</sub> → 平均家賃 r̄<sub>i</sub> → 床の量 A<sub>i</sub> → 住む人数 l<sub>ij</sub> → L<sub>j</sub></div>
+<ul>
+<li>家賃 r<sub>ij</sub> は、自分の中心地の v<sub>j</sub> にしか反応しない（他の列は動かない）。</li>
+<li>通勤先の確率はロジット（exp の比）なので、微分の公式が決まっている：自分が上がれば自分の確率が上がり、他がその分下がる。</li>
+<li>床の量 A<sub>i</sub> は平均家賃 r̄<sub>i</sub> だけで決まるので、ゾーンごとに数1つ。</li>
+</ul>
+<p>これを掛け合わせると、表の全部の値が<b>行列のかけ算2回ほど</b>で出ます（この Mac で1回0.44秒と測りました）。842回の計算し直しが要らなくなります。</p>
+</div>
+</div>
+<h3>変わること・変わらないこと</h3>
+<ul>
+<li><b>変わらない</b>：解く方程式も、出てくる均衡の答え v<sub>j</sub> も同じ。モデルの式（家賃・立地・供給）は1つも変えない。</li>
+<li><b>変わる</b>：表の作り方だけ（「測る」→「計算する」）。</li>
+<li><b>危ない点</b>：式を書き間違えると、遅くなったり解けなくなったりする。だから先に18拠点で「測った表」と「式の表」が同じ数字になるかを並べて確かめる。</li>
+</ul>
+</div>
+
+<div class="band">
+<h2>選択肢と、どれくらい速くなるか</h2>
+<p class="note">時間は実装前の見積もり。案A・Bは今回の測定（表1枚の計算、行列のかけ算0.44秒）から出した目安で、実際は18拠点で作ってから842で測り直す。GAは50個体×300世代（15,000回）で数えた。</p>
+<table class="stack">
+<thead><tr><th>案</th><th>何をするか</th><th>評価1回</th><th>GA全体の目安</th><th>失うもの</th></tr></thead>
+<tbody>
+<tr><td>今のまま</td><td>—</td><td class="n">824秒</td><td>1コア140日／並列で約1か月</td><td>—</td></tr>
+<tr><td>A</td><td>表を式で計算する</td><td class="n">約60〜80秒</td><td>並列で2〜3日</td><td>なし（答えは同じ）</td></tr>
+<tr class="me"><td>A＋B（推奨）</td><td>Aに加えて、ループ2回目以降は前回の答えから解き始め、表は最初の1枚だけ作って使い回す（Broyden 法）</td><td class="n">約10〜20秒</td><td>並列で半日〜1日</td><td>なし（答えは同じ。収束の確認は必要）</td></tr>
+<tr><td>C</td><td>842拠点をやめ、従業者の閾値で中心地を200程度に減らす</td><td class="n">約45秒</td><td>並列で数日</td><td>判断1の「全メッシュ」が崩れる</td></tr>
+<tr><td>D</td><td>842拠点は較正せず、47拠点の較正値で回すだけ</td><td class="n">—</td><td>不要</td><td>「各Kで較正し直す」方針（決めること7）が崩れる</td></tr>
+</tbody>
+</table>
+<p>推奨は <span class="rec">A＋B</span> です。モデルも判断1も変えずに済み、18・47拠点の較正も速くなります。手順は、①18拠点で式の表と測った表が一致するか確認 → ②18拠点で評価値が今と同じになるか確認 → ③842で時間を測る、です。③で重すぎればCかDを改めて相談します。</p>
+</div>
+
+<div class="band">
+<h2>まだやっていないこと</h2>
+<ul>
+<li>メインの較正より後（実データとの比較、シナリオ）は、K=1・842 で通していない。較正結果がないため。</li>
+<li>新しい4設定の較正試行の名前（メイン L.233 の対応表）は、較正のときに決める。</li>
+</ul>
+<p class="note">詳細：project_log/employment-centers/02_main-integration/notes.md、計画は paper-direction/research_plan_center_scheme_amenity.md 第8節。</p>
+</div>
+
+</body>
+</html>
