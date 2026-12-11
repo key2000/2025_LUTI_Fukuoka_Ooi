@@ -6,6 +6,7 @@
 <title>中心地の段階：842拠点をどう扱うか</title>
 <meta name="claude:search" content="都市モデルの従業中心地を4通りに変えたときの計算時間と、その遅さへの対処を判断するための説明ページ。行列の図、時間の棒グラフ、数値微分と式の微分を比べる図、選択肢と推奨を並べる。白地に深い青緑の報告書風レイアウト。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 落ち着いた研究メモ。結論→図→判断。前回の判断ページと同じ見た目。
@@ -83,7 +84,7 @@ pre{background:var(--cell);padding:10px 12px;overflow-x:auto;font-size:14px;line
 <div class="card">
 <span class="tag">新しい判断</span>
 <h3>842拠点の遅さにどう対処するか</h3>
-<p><span class="rec">推奨：案A＋B（計算のやり方を速くする）。</span>答えは変えずに、均衡を解くときの「表」の作り方を変えます（下の図で説明）。まず18拠点で、今のやり方と同じ答えが出るかを確かめてから使います。</p>
+<p><span class="rec">推奨：案A＋B（計算のやり方を速くする）。</span>解き方（準ニュートン法）も答えも変えずに、反復の中で使う「表」（ヤコビ行列）を数値微分ではなく微分の式で計算します（下の「解き方の数学」）。まず18拠点で、今のやり方と同じ答えが出るかを確かめてから使います。</p>
 <p class="note">それでも重すぎたら、案C（中心地を減らす）か案D（842は較正しない）に切り替えます。</p>
 </div>
 <div class="card">
@@ -153,10 +154,51 @@ sum(!is.na(x)) &gt;= min(2, ncol(dists0))</pre>
 <p class="note">GA を 50個体×300世代（評価15,000回）で回すと：18拠点は約2時間、47拠点は約7時間、842拠点は1コアで約140日、並列にしても1か月前後です。</p>
 </div>
 
-<div class="band">
-<h2>なぜ遅いのか：均衡を解くときの「表」づくり</h2>
-<p>土地利用モデルは、各中心地の効用水準 v<sub>j</sub> を、<b>モデルの従業者数 L<sub>j</sub> が実際の従業者数と全中心地で一致する</b>ように決めます。842拠点なら、未知数842個・式842本の連立方程式です。</p>
-<p>解く道具（<code>nleqslv</code>）は、山登りのように少しずつ答えに近づきます。近づく方向を決めるのに、<b>「どの v を上げると、どの L がどれだけ変わるか」の表</b>を使います。この表をヤコビ行列と呼びます（842行×842列）。</p>
+<div class="band" id="math">
+<h2>解き方の数学：今もこれからも「準ニュートン法」。変わるのはヤコビ行列の作り方だけ</h2>
+<p>先に結論です。「式で解く」は新しい解き方ではありません。<b>今と同じ <code>nleqslv</code> の、同じ反復（準ニュートン法）</b>を使います。変えるのは、反復の中で使う「ヤコビ行列」を<b>数値微分で測る</b>か、<b>微分の式で計算する</b>かだけです。</p>
+
+<h3>1. 解いている問題：最適化ではなく、連立方程式</h3>
+<p>ふだん「最適化」と呼んでいますが、<code>nleqslv</code> がしているのは、正確には<b>連立方程式の解（根）を求める計算</b>です。未知数は各中心地の効用水準の対数 \(u_j=\ln v_j\)（コードの <code>v_j_vec2</code>）で、式はこうです（コードの <code>gapf_local</code>）。</p>
+<div class="eq">\[ F_j(\mathbf u)\;=\;L_j(\mathbf u)\;-\;\hat L_j\;=\;0,\qquad j=1,\dots,K \]</div>
+<p>\(L_j\) はモデルで出る中心地 \(j\) の従業者数、\(\hat L_j\) は実際の従業者数です。中心地が \(K=842\) なら、未知数842個・式842本です。</p>
+
+<h3>2. ニュートン法：接線を引いて、0になる所へ跳ぶ</h3>
+<div class="two">
+<svg viewBox="0 0 420 270" role="img" aria-label="ニュートン法の1歩">
+<path d="M30 200 L400 200" stroke="var(--mut)"/><text x="385" y="220" font-size="13" style="fill:var(--mut)">u</text>
+<path d="M40 250 C 150 245, 260 190, 390 40" fill="none" stroke="var(--ink)" stroke-width="2"/>
+<text x="330" y="62" font-size="13">F(u)</text>
+<circle cx="330" cy="112" r="5" fill="var(--ac)"/>
+<path d="M190 214 L380 46" stroke="var(--ac)" stroke-width="2"/>
+<path d="M330 112 V200" stroke="var(--ac)" stroke-dasharray="4 3"/>
+<circle cx="205" cy="200" r="5" fill="var(--warn)"/>
+<text x="318" y="222" font-size="13">uₖ</text>
+<text x="180" y="190" font-size="13" style="fill:var(--warn)">uₖ₊₁</text>
+<text x="40" y="30" font-size="13">接線の傾き＝F′(uₖ)（842次元ではヤコビ行列 J）</text>
+</svg>
+<div>
+<p>1変数なら、今の点 \(u_k\) で接線を引き、接線が0になる点へ移ります。これをくり返すと、本当の解に急速に近づきます。</p>
+<div class="eq">\[ u_{k+1}=u_k-\frac{F(u_k)}{F'(u_k)} \]</div>
+<p>842変数でも同じです。\(F\) を1次式で近似し、それが0になる一歩 \(\Delta\) を連立1次方程式で求めます。</p>
+<div class="eq">\[ \mathbf F(\mathbf u+\Delta)\approx \mathbf F(\mathbf u)+J(\mathbf u)\,\Delta=\mathbf 0
+\;\Rightarrow\; \Delta=-J(\mathbf u)^{-1}\mathbf F(\mathbf u) \]</div>
+<p>ここで \(J\) が<b>ヤコビ行列</b>：\(J_{jm}=\partial L_j/\partial u_m\)（「\(u_m\) を少し上げたとき \(L_j\) がどれだけ変わるか」）。842×842 の表です。</p>
+</div>
+</div>
+
+<h3>3. 今の <code>nleqslv</code> の中身（設定を確認しました）</h3>
+<ul>
+<li><b>方法：Broyden 法（準ニュートン法）</b>。コードは <code>method</code> を指定していないので既定の Broyden です。毎回 \(J\) を作り直すのは高いので、最初に1枚作り、あとは歩いた結果から安く直して使い回します。
+<div class="eq">\[ B_{k+1}=B_k+\frac{(\mathbf y_k-B_k\mathbf s_k)\,\mathbf s_k^{\top}}{\mathbf s_k^{\top}\mathbf s_k},\qquad \mathbf s_k=\Delta\mathbf u,\;\; \mathbf y_k=\Delta\mathbf F \]</div>
+直した表 \(B\) でうまく進めなくなると、表を作り直します。842拠点の実測では、1回の解で<b>5回</b>作り直していました。</li>
+<li><b>大域化：double dogleg（<code>global = "dbldog"</code>）</b>。一歩が大きすぎて外れないよう、「ニュートン方向」と「一番速く下がる方向」の間で、信頼できる範囲内に一歩を収める工夫です。</li>
+<li><b>ヤコビ行列：数値微分</b>（<code>jac</code> を渡していない）。\(J\) の第 \(m\) 列を、\(u_m\) だけ \(h\) 動かして測ります。
+<div class="eq">\[ J_{\cdot m}\;\approx\;\frac{\mathbf F(\mathbf u+h\,\mathbf e_m)-\mathbf F(\mathbf u)}{h},\qquad m=1,\dots,K \]</div>
+1列に1回、モデル全体の計算が要るので、表1枚で \(K=842\) 回です。</li>
+</ul>
+
+<h3>今の数値微分のイメージ</h3>
 <svg viewBox="0 0 900 300" role="img" aria-label="表を1列ずつ動かして測るやり方">
 <text x="10" y="22" font-size="15" font-weight="700">今のやり方：1つずつ動かして、モデル全体を計算し直す</text>
 <g font-size="13">
@@ -179,52 +221,63 @@ sum(!is.na(x)) &gt;= min(2, ncol(dists0))</pre>
 </svg>
 </div>
 
-<div class="band">
-<h2>「式で書く」とは：測る代わりに、微分の式で計算する</h2>
+<p>つまり時間の中身は、<b>表1枚 ≈ 842回 × 0.02秒 ≈ 17秒</b>、それが <b>1回の解で5枚 × LUTIループ10回</b> ≈ 850秒。測った845秒とほぼ一致します。</p>
+
+<h3>4. 「式で書く」：ヤコビ行列を連鎖律で計算する</h3>
+<p>\(L_j\) の計算はすべてコード（<code>calc_state_local</code>）に書いてあるので、微分も手で書けます。中心地 \(m\) の \(u_m\) を動かしたとき、影響は次の順に伝わります（連鎖律）。記号：\(y_{ij}\) 可処分所得、\(\alpha=\alpha_a\)、\(\theta=\theta_H\)、\(\delta_{jm}\) は \(j=m\) なら1・それ以外0。</p>
+<table class="stack">
+<thead><tr><th>段</th><th>モデルの式（コードと同じ）</th><th>\(u_m\) で微分すると</th></tr></thead>
+<tbody>
+<tr><td>家賃</td><td>\( r_{ij}=\left(\alpha_0\,y_{ij}\,e^{-u_j}\right)^{1/\alpha} \)</td><td>\( \dfrac{\partial r_{ij}}{\partial u_m}=-\dfrac{1}{\alpha}\,r_{ij}\,\delta_{jm} \)（自分の列だけ動く）</td></tr>
+<tr><td>通勤先の確率</td><td>\( P_{ij}=\dfrac{e^{\theta r_{ij}}}{\sum_k e^{\theta r_{ik}}} \)</td><td>\( \dfrac{\partial P_{ij}}{\partial u_m}=\theta\,P_{ij}\,(\delta_{jm}-P_{im})\,\dfrac{\partial r_{im}}{\partial u_m} \)（ロジットの公式）</td></tr>
+<tr><td>平均家賃</td><td>\( \bar r_i=\sum_j P_{ij}\,r_{ij} \)</td><td>\( g_{im}\equiv\dfrac{\partial \bar r_i}{\partial u_m}=-\dfrac{1}{\alpha}\,P_{im}\,r_{im}\,\bigl[1+\theta\,(r_{im}-\bar r_i)\bigr] \)</td></tr>
+<tr><td>床の量</td><td>\( A_i=A(\bar r_i) \)（<code>A_Fi_S</code>。供給の式と住める面積のロジスティック）</td><td>\( c_i\equiv\dfrac{d\ln A_i}{d\bar r_i}=\dfrac{1}{\bar r_i}\Bigl[\dfrac{\gamma_1}{1-\gamma_1}+\theta_L\,(1-\sigma_i)\,\dfrac{rg_i}{1-\gamma_1}\Bigr] \)（\(\sigma_i\)：住める面積の割合のロジスティック値）</td></tr>
+<tr><td>住む人数</td><td>\( l_{ij}=\dfrac{A_i\,P_{ij}\,r_{ij}}{\alpha\,y_{ij}},\quad L_j=\sum_i l_{ij} \)</td><td>\( \dfrac{\partial \ln l_{ij}}{\partial u_m}=c_i\,g_{im}-\dfrac{\theta}{\alpha}\,r_{im}(\delta_{jm}-P_{im})-\dfrac{\delta_{jm}}{\alpha} \)</td></tr>
+</tbody>
+</table>
+<p>最後の行に \(l_{ij}\) を掛けて全ゾーン \(i\) で足すと、ヤコビ行列の1要素が出ます。</p>
+<div class="eq">\[ J_{jm}=\frac{\partial L_j}{\partial u_m}
+=\underbrace{\sum_i l_{ij}\,c_i\,g_{im}}_{\text{①床の量の波及}}
++\underbrace{\frac{\theta}{\alpha}\sum_i l_{ij}\,P_{im}\,r_{im}}_{\text{②通勤先の乗り換え}}
+-\underbrace{\delta_{jm}\,\frac{1}{\alpha}\sum_i l_{ij}\,(1+\theta\,r_{ij})}_{\text{③自分の中心地の家賃が下がる}} \]</div>
+<ul>
+<li>③（対角だけ）：\(v_m\) を上げると、\(m\) に通う人の付け値家賃が下がり、床面積も確率も下がって \(L_m\) が減る。だから負。</li>
+<li>②：\(m\) から外れた人が、ほかの中心地 \(j\) に移る。だから正。</li>
+<li>①：ゾーンの平均家賃が変わると床の供給量が変わり、そのゾーンの全中心地に波及する。</li>
+</ul>
+<p>全要素をまとめて行列で書くと（\(\circ\) は要素ごとの積、\(L,P,R,G\) は 883×842 の行列 \(l_{ij},P_{ij},r_{ij},g_{ij}\)）：</p>
+<div class="eq">\[ J=L^{\top}\Bigl[\operatorname{diag}(\mathbf c)\,G+\frac{\theta}{\alpha}\,(P\circ R)\Bigr]-\operatorname{diag}\!\Bigl(\frac{1}{\alpha}\,\mathbf 1^{\top}\bigl(L\circ(1+\theta R)\bigr)\Bigr) \]</div>
+<p>計算の重い所は \(L^{\top}[\cdots]\) の<b>行列のかけ算1回</b>（883×842 と 883×842）だけです。この Mac で約0.44秒と測りました。数値微分の約17秒が、約0.5秒になります。</p>
+
 <div class="two">
-<svg viewBox="0 0 420 300" role="img" aria-label="傾きを測る方法と式で求める方法">
-<text x="10" y="20" font-size="14" font-weight="700">たとえば y = x² の x=3 での傾き</text>
-<path d="M40 270 L390 270 M40 270 L40 40" stroke="var(--mut)"/>
-<path d="M40 270 Q 215 270 390 50" fill="none" stroke="var(--ink)" stroke-width="2"/>
-<circle cx="250" cy="190" r="5" fill="var(--ac)"/>
-<path d="M160 260 L340 120" stroke="var(--ac)" stroke-width="2"/>
-<text x="258" y="208" font-size="13">x=3</text>
+<svg viewBox="0 0 420 200" role="img" aria-label="表1枚の時間の比較">
+<text x="10" y="22" font-size="14" font-weight="700">表（ヤコビ行列）1枚を作る時間</text>
 <g font-size="13">
-<text x="40" y="48" style="fill:var(--warn)">測る：(3.001)² − 3² を計算して割る</text>
-<text x="40" y="68" style="fill:var(--warn)">→ 傾きを1つ知るのに、計算を1回</text>
-<text x="40" y="96" style="fill:var(--ac)">式：微分すると 2x なので 2×3 = 6</text>
-<text x="40" y="116" style="fill:var(--ac)">→ 計算し直さずに一発</text>
+<text x="10" y="62">数値微分</text><rect x="90" y="46" width="300" height="24" fill="var(--warn)"/><text x="300" y="90" style="fill:var(--warn)">約17秒（842回の計算）</text>
+<text x="10" y="132">式</text><rect x="90" y="116" width="9" height="24" fill="var(--ac)"/><text x="108" y="133" style="fill:var(--ac)">約0.5秒（かけ算1回）</text>
+<text x="10" y="180" style="fill:var(--mut)">842拠点。中心地が少ないほど差は小さい。</text>
 </g>
 </svg>
 <div>
-<p>今は、表の842列を「少し動かして測る」で作っています。でも、L<sub>j</sub> がどう計算されるかは全部コードに書いてあります。なので、v を動かしたときの L の変化も、<b>微分して式で書けます</b>。</p>
-<p>モデルの中で、v から L までは次の順につながっています。どの段も、微分の形が決まっています。</p>
-<div class="eq">v<sub>j</sub> → 家賃 r<sub>ij</sub> → 通勤先の確率 P<sub>j|i</sub> → 平均家賃 r̄<sub>i</sub> → 床の量 A<sub>i</sub> → 住む人数 l<sub>ij</sub> → L<sub>j</sub></div>
+<h3 style="margin-top:0">変わること・変わらないこと</h3>
 <ul>
-<li>家賃 r<sub>ij</sub> は、自分の中心地の v<sub>j</sub> にしか反応しない（他の列は動かない）。</li>
-<li>通勤先の確率はロジット（exp の比）なので、微分の公式が決まっている：自分が上がれば自分の確率が上がり、他がその分下がる。</li>
-<li>床の量 A<sub>i</sub> は平均家賃 r̄<sub>i</sub> だけで決まるので、ゾーンごとに数1つ。</li>
+<li><b>変わらない</b>：解く方程式 \(\mathbf F(\mathbf u)=\mathbf 0\)、反復のやり方（Broyden＋dogleg）、許容誤差、出てくる均衡の答え。モデルの式（家賃・立地・供給）は1つも変えない。</li>
+<li><b>変わる</b>：<code>nleqslv(..., jac = 上の式の関数)</code> と、表を渡すだけ。表が安くなるので、毎回正確な表を使う <code>method = "Newton"</code> にもできる（どちらが速いかは試して決める）。</li>
+<li><b>確かめること</b>：式を書き間違えると遅くなったり解けなくなったりする。18拠点で数値微分の表と並べ、差が数値微分の誤差の範囲（相対で1e-4程度）か確かめる。家賃が0のセル（可処分所得0）は両方で0になるか、<code>pmax(…, 1e-9)</code> の下限が効いていないかも見る。</li>
 </ul>
-<p>これを掛け合わせると、表の全部の値が<b>行列のかけ算2回ほど</b>で出ます（この Mac で1回0.44秒と測りました）。842回の計算し直しが要らなくなります。</p>
 </div>
 </div>
-<h3>変わること・変わらないこと</h3>
-<ul>
-<li><b>変わらない</b>：解く方程式も、出てくる均衡の答え v<sub>j</sub> も同じ。モデルの式（家賃・立地・供給）は1つも変えない。</li>
-<li><b>変わる</b>：表の作り方だけ（「測る」→「計算する」）。</li>
-<li><b>危ない点</b>：式を書き間違えると、遅くなったり解けなくなったりする。だから先に18拠点で「測った表」と「式の表」が同じ数字になるかを並べて確かめる。</li>
-</ul>
 </div>
 
 <div class="band">
 <h2>選択肢と、どれくらい速くなるか</h2>
-<p class="note">時間は実装前の見積もり。案A・Bは今回の測定（表1枚の計算、行列のかけ算0.44秒）から出した目安で、実際は18拠点で作ってから842で測り直す。GAは50個体×300世代（15,000回）で数えた。</p>
+<p class="note">時間は実装前の見積もり。案Aは「表1枚 0.5秒×50枚＋関数評価 約1,000回×0.02秒」、案Bは反復が半分程度になると仮定した目安で、実際は18拠点で作ってから842で測り直す。GAは50個体×300世代（15,000回）で数えた。</p>
 <table class="stack">
 <thead><tr><th>案</th><th>何をするか</th><th>評価1回</th><th>GA全体の目安</th><th>失うもの</th></tr></thead>
 <tbody>
 <tr><td>今のまま</td><td>—</td><td class="n">824秒</td><td>1コア140日／並列で約1か月</td><td>—</td></tr>
-<tr><td>A</td><td>表を式で計算する</td><td class="n">約60〜80秒</td><td>並列で2〜3日</td><td>なし（答えは同じ）</td></tr>
-<tr class="me"><td>A＋B（推奨）</td><td>Aに加えて、ループ2回目以降は前回の答えから解き始め、表は最初の1枚だけ作って使い回す（Broyden 法）</td><td class="n">約10〜20秒</td><td>並列で半日〜1日</td><td>なし（答えは同じ。収束の確認は必要）</td></tr>
+<tr><td>A</td><td>表を式で計算する</td><td class="n">約40〜60秒</td><td>並列で約2日</td><td>なし（答えは同じ）</td></tr>
+<tr class="me"><td>A＋B（推奨）</td><td>Aに加えて、LUTIループ2回目以降は前回の答え \(\mathbf u\) から解き始める（今は毎回同じ初期値 <code>v_start</code> から）。反復と表の作り直しが減る</td><td class="n">約20〜30秒</td><td>並列で約1日</td><td>なし（答えは同じ。収束の確認は必要）</td></tr>
 <tr><td>C</td><td>842拠点をやめ、従業者の閾値で中心地を200程度に減らす</td><td class="n">約45秒</td><td>並列で数日</td><td>判断1の「全メッシュ」が崩れる</td></tr>
 <tr><td>D</td><td>842拠点は較正せず、47拠点の較正値で回すだけ</td><td class="n">—</td><td>不要</td><td>「各Kで較正し直す」方針（決めること7）が崩れる</td></tr>
 </tbody>
@@ -241,5 +294,8 @@ sum(!is.na(x)) &gt;= min(2, ncol(dists0))</pre>
 <p class="note">詳細：project_log/employment-centers/02_main-integration/notes.md、計画は paper-direction/research_plan_center_scheme_amenity.md 第8節。</p>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>{try{renderMathInElement(document.body,{delimiters:[{left:"\\[",right:"\\]",display:true},{left:"\\(",right:"\\)",display:false}]})}catch(e){}}</script>
 </body>
 </html>
