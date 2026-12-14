@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>次の段階：4設定の較正の前に決めること</title>
+<meta name="claude:search" content="都市モデルの研究で、従業地を4通りに変えた設定を較正する前に決めることを並べた判断ページ。進み具合の図、次にやる作業と時間の見積もりの表、判断カードと推奨を載せる。白地に深い青緑の報告書風レイアウト。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。結論→図→判断。前の判断ページと同じ見た目。
+   IDEA: 実験計画のページ。罫線と1色のアクセント。
+   PICTURE: 4設定の較正を時間の長さで並べた工程の図。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63、注意は朱 #b4432b。見出し Noto Serif JP、本文 Noto Sans JP。
+   LAYOUT: 結論、進み具合、次にやること、判断カード、後で決めること。600px以下で1列。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e);--warn:light-dark(#b4432b,#f08a6f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,44px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,42px)/1.2 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink);text-wrap:balance}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.lead{font-size:17px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Noto Sans JP",sans-serif;fill:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.card{border:1px solid var(--rule);padding:16px 18px}
+.card ol{margin:8px 0 10px;padding-left:1.3em}.card li{margin:4px 0}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+.tag.w{color:var(--warn);border-color:var(--warn)}
+.rec{color:var(--ac);font-weight:700}
+.note{font-size:14px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+code{font-size:.92em;background:var(--cell);padding:0 4px;overflow-wrap:anywhere}
+@media(max-width:600px){.cards{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="band">
+<h1>次は4設定の較正。その前に決めてほしいことが4つ</h1>
+<p class="meta">2026-12-14 ・ ブランチ center-scheme-amenity ・ 未確定（project_log/employment-centers）</p>
+<p class="lead">中心地の段階（中心地づくり・メインへの組み込み・842拠点の高速化）は終わりました。次は、直した道路網と新しい手段選択の係数で、<b>従業地の4設定（K=1・18・47・842）をそれぞれ較正する</b>段階（段階D）です。</p>
+<p class="lead">較正を始める前に決めてほしいのは、<b>判断3・4（前回から持ち越し）</b>と、<b>新しい判断5・6</b>の4つです。アメニティ A<sub>i</sub> の決め方（判断2）は、その次の段階Eの前で大丈夫です。</p>
+</div>
+
+<div class="band">
+<h2>今どこまで進んだか</h2>
+<svg viewBox="0 0 900 150" role="img" aria-label="段階AからFの進み具合">
+<g font-size="15">
+<g><rect x="10" y="30" width="135" height="70" fill="var(--ac)"/><text x="77" y="58" text-anchor="middle" style="fill:#fff">A 中心地を作る</text><text x="77" y="82" text-anchor="middle" style="fill:#fff" font-size="13">済</text></g>
+<g><rect x="155" y="30" width="135" height="70" fill="var(--ac)"/><text x="222" y="58" text-anchor="middle" style="fill:#fff">B 重さ・高速化</text><text x="222" y="82" text-anchor="middle" style="fill:#fff" font-size="13">済（12/14）</text></g>
+<g><rect x="300" y="30" width="135" height="70" fill="var(--soft)" stroke="var(--ac)" stroke-width="2"/><text x="367" y="58" text-anchor="middle">C A<tspan baseline-shift="sub" font-size="11">i</tspan> を入れる</text><text x="367" y="82" text-anchor="middle" font-size="13" style="fill:var(--ac)">次（判断不要）</text></g>
+<g><rect x="445" y="30" width="135" height="70" fill="none" stroke="var(--warn)" stroke-width="3"/><text x="512" y="58" text-anchor="middle">D 4設定で較正</text><text x="512" y="82" text-anchor="middle" font-size="13" style="fill:var(--warn)">判断3〜6が必要</text></g>
+<g><rect x="590" y="30" width="135" height="70" fill="var(--cell)"/><text x="657" y="58" text-anchor="middle">E A<tspan baseline-shift="sub" font-size="11">i</tspan> を逆算</text><text x="657" y="82" text-anchor="middle" font-size="13" style="fill:var(--mut)">判断2が必要</text></g>
+<g><rect x="735" y="30" width="155" height="70" fill="var(--cell)"/><text x="812" y="58" text-anchor="middle">F 通勤ODで検証</text><text x="812" y="82" text-anchor="middle" font-size="13" style="fill:var(--mut)">データの所在 未確認</text></g>
+</g>
+<text x="10" y="132" font-size="13" style="fill:var(--mut)">段階Cは「A<sub>i</sub>=1（今と同じ）なら結果が変わらない」ことを確かめるだけなので、判断を待たずに進められます。</text>
+</svg>
+</div>
+
+<div class="band">
+<h2>次にやること（順番と時間の見積もり）</h2>
+<table class="stack">
+<thead><tr><th>順</th><th>作業</th><th>時間の目安</th><th>終わりの目安</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>段階C</b>：効用に A<sub>i</sub> を入れる（既定値1）。較正結果に <code>A_i</code> を足し、無ければ1</td><td>半日</td><td>A<sub>i</sub>=1 で、今の評価値が1つも変わらない</td></tr>
+<tr><td>2</td><td><b>18拠点を較正</b>（基準。判断4の版）</td><td>種1つ 約40分</td><td>最良の評価値・5変数・k<sub>i</sub>、当てはまり（R²）</td></tr>
+<tr><td>3</td><td><b>47拠点を較正</b></td><td>種1つ 約1.5時間</td><td>同上</td></tr>
+<tr><td>4</td><td><b>K=1 を較正</b>（θ<sub>H</sub> は判断3のとおり固定）</td><td>種1つ 数分</td><td>同上</td></tr>
+<tr><td>5</td><td><b>842拠点を較正</b></td><td>種1つ <b>約1.5〜3日</b></td><td>同上</td></tr>
+<tr><td>6</td><td>4設定の当てはまりを並べる（較正12と同じ集計：世帯数・家賃・床面積の R²、誤差項）</td><td>半日</td><td>仮説H1の一次結果</td></tr>
+</tbody>
+</table>
+<p class="note">時間の根拠：評価1回の時間（K=1 0.0秒、18 0.3秒、47 0.7秒、842 約33秒）×15,000回（50個体×300世代）を、較正12の実績の並列の効き（約2倍。18拠点で1回0.5秒・1種約1時間だった）で割った目安です。前のページの「842は並列で1〜2日」は並列がもっと効く前提だったので、実績から見直すと約3日まで伸びる可能性があります。</p>
+<svg viewBox="0 0 900 190" role="img" aria-label="4設定の較正にかかる時間の比較（種1つ）">
+<text x="10" y="20" font-size="14" font-weight="700">種1つあたりの較正時間（目安）</text>
+<g font-size="13">
+<text x="10" y="52">K=1</text><rect x="110" y="38" width="2" height="20" fill="var(--ac)"/><text x="122" y="53">数分</text>
+<text x="10" y="84">18拠点</text><rect x="110" y="70" width="9" height="20" fill="var(--ac)"/><text x="128" y="85">約40分</text>
+<text x="10" y="116">47拠点</text><rect x="110" y="102" width="20" height="20" fill="var(--ac)"/><text x="138" y="117">約1.5時間</text>
+<text x="10" y="148">842拠点</text><rect x="110" y="134" width="430" height="20" fill="var(--warn)"/><rect x="540" y="134" width="330" height="20" fill="var(--warn)" opacity=".35"/><text x="548" y="149">約1.5日〜3日</text>
+<text x="110" y="180" style="fill:var(--mut)">横軸は時間（3日＝右端）。842拠点の薄い部分は見積もりの幅。</text>
+</g>
+</svg>
+<p>較正の記録は <code>project_log/calibration/13_…</code> に新しい試行として作ります（今の較正12は直す前の道路網のものなので、作り直しになります）。</p>
+</div>
+
+<div class="band">
+<h2>決めてほしいこと（較正の前）</h2>
+<div class="cards">
+
+<div class="card">
+<span class="tag">判断3（持ち越し）</span>
+<h3>K=1 での θ<sub>H</sub> をどうするか</h3>
+<p>通勤先が1つしかないと、通勤先の確率は全員1になり、θ<sub>H</sub>（家賃に対する立地の感度）は<b>モデルのどの式からも消えます</b>。12/14 に式を確かめ直したところ、<b>どの値にしても K=1 の結果（世帯数・家賃・床面積）は全く同じ</b>でした。なので、これは結果ではなく「表の見せ方と計算の無駄」の問題です。</p>
+<ol>
+<li><span class="rec">推奨：18拠点の較正値に固定し、GA の探索から外す。</span>4設定の表で θ<sub>H</sub> の欄がそろい、「K=1 では決まらないので18拠点の値を置いた」と書ける。18拠点の較正が先に要る（順番2→4）。</li>
+<li>基準点の 0.1 に固定する。18拠点を待たずに回せる。</li>
+<li>GA に残す。効かないので、罰の項で 0.1 に寄るだけ（2とほぼ同じ結果で、探索が1次元むだ）。</li>
+</ol>
+</div>
+
+<div class="card">
+<span class="tag">判断4（持ち越し）</span>
+<h3>「18拠点」はどの版を使うか</h3>
+<ol>
+<li><span class="rec">推奨：基準年2021の版（<code>base2021_orig17_time</code>）。</span>2021年の雇用、所要時間で集約、領域全体の賃金。ほかの3設定と同じ作り方なので、K だけを変えた比較になる。</li>
+<li>修論の版（<code>orig17_2014</code>：2014年の雇用、直線で集約、中心地メッシュ1つの賃金）。作り方がほかの3設定と違うので、K の効果と作り方の違いが混ざる。</li>
+</ol>
+<p class="note">推奨の場合も、修論の版は「A<sub>i</sub>=1 で結果が変わらない」ことを確かめる回帰テスト（段階C）には使います。</p>
+</div>
+
+<div class="card">
+<span class="tag">判断5（新）</span>
+<h3>較正の設定と、842拠点の回し方</h3>
+<p>4設定とも<b>較正12と同じ設定</b>にする前提です：探すのは5変数＋k<sub>i</sub>（市区町村ごと32グループ）の37個、50個体×300世代、罰の項も同じ。k<sub>i</sub> のグループは K によらないので、4設定で同じ37個を探すことになります。</p>
+<ol>
+<li><span class="rec">推奨：K=1・18・47 は種1・2・3、842は種1だけ（約1.5〜3日）。</span>842の初期集団には、基準点に加えて<b>47拠点の最良解</b>も1個入れる（よい所から探し始められる）。本体の結果は種1（較正12と同じ決め方）。</li>
+<li>842も種1・2・3（1〜2週間。Mac をずっと動かしておく必要あり）。</li>
+<li>842は世代を減らす（例：150世代、約1〜1.5日）。ただし較正12では300世代でもまだ少しずつ良くなっていたので、ほかの設定と条件がそろわない。</li>
+</ol>
+<p class="note">1の「47拠点の最良解を入れる」は、842の答えを47拠点に寄せる心配が少しあります。入れるのは50個体のうち1個だけで、残りは乱数なので影響は小さい見込みですが、気になるなら基準点だけにします。</p>
+</div>
+
+<div class="card">
+<span class="tag w">判断6（保留していた質問）</span>
+<h3>駐車場代の地価：今のままでよいか</h3>
+<p>12/10 に手段選択の係数を推定し直したとき、駐車場代の地価は、元の推定で使った中間ファイル（Bゾーン内の公示地価・地価調査の平均）が無いので、<b>モデル本体と同じメッシュ地価（<code>LP_mean_2025</code>）のBゾーン内平均</b>で代えました。このため駐車場代の係数が −0.00244 → −0.00366 に変わっています。</p>
+<ol>
+<li><span class="rec">推奨：今のまま。</span>推定とモデルで同じ地価を使うので、つじつまが合う。</li>
+<li>国土数値情報の地価（L01-25・L02-25）を<b>ダウンロード</b>して元の方法を再現し、係数を比べる（ダウンロードの許可が必要。半日）。</li>
+</ol>
+<p class="note">手段選択の係数は較正のすべてに効くので、2にするなら較正の前にやる必要があります（後で変えると4設定とも較正し直し）。</p>
+</div>
+
+</div>
+</div>
+
+<div class="band">
+<h2>後で決めること・確認すること</h2>
+<table class="stack">
+<thead><tr><th>項目</th><th>いつまでに</th><th>今の推奨・状態</th></tr></thead>
+<tbody>
+<tr><td><b>判断2</b>：アメニティ A<sub>i</sub> の決め方</td><td>段階Eの前（4設定の較正が終わってから）</td><td>逆算（案d）：各メッシュの世帯数が実データに一致するよう A<sub>i</sub> を反復で決める。GA で探す数は37個のまま</td></tr>
+<tr><td>検証用の通勤OD（PT調査）</td><td>段階Fの前</td><td>データの所在が未確認。手段選択の再推定で取ったPTの集計表とは別のもの</td></tr>
+<tr><td>先生への確認：罰の重み「1〜10%」の意味、「エハボー法」がエルボー法か</td><td>較正の結果をまとめる前</td><td>未確認（penalty_weight_explainer の件）</td></tr>
+</tbody>
+</table>
+<p class="note">関連：中心地の段階のまとめは「中心地の段階：842拠点をどう扱うか」のページ（project_log/employment-centers/02_main-integration/decision_2026-12-11.html）、高速化の記録は 03_fast-equilibrium/notes.md、計画は paper-direction/research_plan_center_scheme_amenity.md 第8節。</p>
+</div>
+
+</body>
+</html>
