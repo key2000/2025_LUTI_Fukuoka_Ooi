@@ -566,9 +566,37 @@ gapf_vj<-function(v_j_vec2){ # v_j_vec2=v_start,
   model_state=caluculate_model_state(v_j_vec)
   L_j_tilde=model_state$L_j_tilde
   
-  gap_vector=(L_j_tilde-L_j_hat$L_j_hat) 
+  gap_vector=(L_j_tilde-L_j_hat$L_j_hat)
   return(gap_vector)
 }
+
+# 261214: gapf のヤコビ行列 dL_j/d(log v_m) の解析式（導出・確認は project_log/employment-centers/03_fast-equilibrium/）
+jac_equilibrium <- function(u, disp_inc, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i) {
+  alpha_0 <- ((1 - alpha_a) ^ (1 - alpha_a)) * (alpha_a ^ alpha_a)
+  pg <- gamma_1 / (1 - gamma_1)
+  r <- (alpha_0 * disp_inc / matrix(exp(u), nrow(disp_inc), ncol(disp_inc), byrow = TRUE)) ^ (1 / alpha_a)
+  r[is.nan(r)] <- 0
+  e <- exp(theta_H * r); e[r == 0] <- 0
+  P <- e / pmax(rowSums(e, na.rm = TRUE), 1e-9)
+  rbar <- rowSums(r * P, na.rm = TRUE)
+  rg <- phi * (1 - gamma_1) * (rbar * gamma_0) ^ (1 / (1 - gamma_1)) * (gamma_1 / k_i) ^ pg
+  s  <- exp(theta_L * (rg - rr_a)) / (1 + exp(theta_L * (rg - rr_a)))
+  A  <- gamma_0 * ((rbar * gamma_0 * gamma_1) / k_i) ^ pg * G0_i * s * phi_pub * phi
+  A[is.nan(A)] <- 0
+  a <- alpha_a * disp_inc / pmax(r, 1e-9)
+  l <- (A * P) / pmax(a, 1e-9); l[is.nan(l)] <- 0; l[a == 0] <- 0
+  cc <- (pg + theta_L * (1 - s) * rg / (1 - gamma_1)) / rbar
+  cc[!is.finite(cc) | A == 0] <- 0
+  g <- -(1 / alpha_a) * P * r * (1 + theta_H * (r - rbar))
+  J <- crossprod(l, cc * g + (theta_H / alpha_a) * P * r)
+  diag(J) <- diag(J) - colSums(l * (1 + theta_H * r)) / alpha_a
+  J
+}
+jac_vj <- function(v_j_vec2) {
+  jac_equilibrium(v_j_vec2, disposable_income_ij, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i)
+}
+use_analytic_jac <- getOption("luti_analytic_jac", TRUE)  # 261214: FALSE で従来の数値微分
+warm_start_lu    <- getOption("luti_warm_start", TRUE)    # 261214: FALSE で毎回 v_start から解く
 
 
 # road network####
@@ -868,6 +896,7 @@ calibration_fitness_housing_survey <- function(x) {
     dists_road_local <- dists0.road * 1
     flag_local <- 0
     ii_local   <- 1
+    u_prev_local <- v_start
 
     while (flag_local == 0) {
 
@@ -912,13 +941,17 @@ calibration_fitness_housing_survey <- function(x) {
         s$L_j_tilde - L_j_hat$L_j_hat
       }
 
+      jac_local <- if (use_analytic_jac) function(u) jac_equilibrium(u, disp_inc_l, alpha_a_c, gamma_0_c, gamma_1_c, theta_H_c, theta_L_c, k_i_c)
       res_lu <- nleqslv(
-        x       = v_start,
+        x       = if (warm_start_lu) u_prev_local else v_start,  # 261214: 前回の解から
         fn      = gapf_local,
+        jac     = jac_local,
+        method  = if (use_analytic_jac) "Newton" else "Broyden",  # 261214: 正確な J が安いので Newton
         global  = "dbldog",
         control = list(ftol = 1e-6, xtol = 1e-6, maxit = 100)
       )
       if (!(res_lu$termcd %in% c(1, 2))) return(-200)
+      u_prev_local <- res_lu$x
 
       state_l <- calc_state_local(exp(res_lu$x))
 
@@ -1097,6 +1130,7 @@ if (run_ga_852dim) {
     "omega_j_matrix", "L_j_hat",
     "G0_i", "phi", "phi_pub", "rr_a",
     "nz_res", "nz_work", "v_start",
+    "jac_equilibrium", "use_analytic_jac", "warm_start_lu",
     "k_lower", "k_upper",
     "household",
     "assign_traffic", "makegraph", "get_distance_matrix",
@@ -1244,7 +1278,9 @@ while (flag01 == 0) {
   disposable_income_ij <- pmax(-c_ij + omega_j_matrix, 0)
   
   result_nleqslv <- nleqslv(
-    x = v_start, fn = gapf_vj,
+    x = if (warm_start_lu && ii > 1) result_nleqslv$x else v_start,  # 261214: 前回の解から
+    fn = gapf_vj, jac = if (use_analytic_jac) jac_vj,
+    method = if (use_analytic_jac) "Newton" else "Broyden",
     global = "dbldog",
     control = list(ftol = 1e-8, xtol = 1e-8, maxit = 200)
   )
@@ -2063,7 +2099,8 @@ run_scenario <- function(scenario_name, L_j_hat_scn, omega_j_matrix_scn,
     assign("c_ij", c_ij_local, envir = .GlobalEnv)
     assign("disposable_income_ij", disposable_income_ij_local, envir = .GlobalEnv)
     
-    sol <- nleqslv(x = v_l, fn = gapf_vj, 
+    sol <- nleqslv(x = v_l, fn = gapf_vj, jac = if (use_analytic_jac) jac_vj,  # 261214
+                   method = if (use_analytic_jac) "Newton" else "Broyden",
                    global = "dbldog",
                    control = list(ftol = 1e-8, xtol = 1e-8, maxit = 200, allowSingular = TRUE))
     v_l <- sol$x
