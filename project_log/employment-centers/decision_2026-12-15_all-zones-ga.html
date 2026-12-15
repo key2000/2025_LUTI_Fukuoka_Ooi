@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提案の検討：k_i も A_i も全ゾーンで、GA を大きくして一発で</title>
+<meta name="claude:search" content="都市モデルの較正で、k_i と A_i を全ゾーン（約1700個）まで GA で一度に探す提案を批判的に検討した判断ページ。未知数とデータの数、計算時間、確かめ方の問題を示し、A_i だけを計算で解く入れ子の代案と比べる。白地に深い青緑の報告書風。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。結論→賛成点→問題→代案→判断。前の判断ページと同じ見た目。
+   PICTURE: 未知数とデータの数の棒、簡単になった流れ（3箱）。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63、注意は朱 #b4432b。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e);--warn:light-dark(#b4432b,#f08a6f);--ok:light-dark(#2f6f3a,#7cc98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,44px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(26px,4.2vw,40px)/1.25 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink);text-wrap:balance}
+h3{font-size:17px;margin:18px 0 6px}
+p,li{max-width:74ch}
+p{margin:0 0 12px}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.lead{font-size:17px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Noto Sans JP",sans-serif;fill:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
+.box.w{border-left-color:var(--warn)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.card{border:1px solid var(--rule);padding:16px 18px}
+.card ul{margin:8px 0 10px;padding-left:1.3em}.card li{margin:4px 0}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+.tag.w{color:var(--warn);border-color:var(--warn)}
+.rec{color:var(--ac);font-weight:700}
+.note,.cap{font-size:14px;color:var(--mut)}
+.ok{color:var(--ok);font-weight:700}.ng{color:var(--warn);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cards{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="band">
+<h1>「全ゾーンを GA で一発」は勧めません。ただし段階を減らすことと、A<sub>i</sub> をゾーン別にすることは賛成です</h1>
+<p class="meta">2026-12-15 ・ ブランチ center-scheme-amenity ・ 未確定（project_log/employment-centers）</p>
+<p class="lead">提案は「k<sub>i</sub> 847個と A<sub>i</sub> 847個と5変数、合わせて約1700個を、λ<sub>k</sub> は固定、λ<sub>A</sub> だけエルボー法で選び、GA の個体数と世代数を大きく増やして1回で探す」というものです。</p>
+<p>結論から言うと、<b>GA を大きくしても解決しない問題が1つ</b>あります。k<sub>i</sub> をゾーン別にしても、それを決めるデータがゾーン別にありません。そのため、どんなに探しても、ゾーンごとの k<sub>i</sub> の違いは罰（恣意的に決めた λ<sub>k</sub>）と乱数で決まります。加えて、計算時間が数週間単位になり、しかも「一発で探しきれたか」は1回では確かめられません。</p>
+<p>代わりに、<b>同じ損失関数を、A<sub>i</sub> の部分だけ GA ではなく計算で解く</b>やり方を勧めます（4章）。段階は「D：4設定を比べる → E：λ<sub>A</sub> を4通り → F」の3つに減ります。</p>
+</div>
+
+<div class="band">
+<h2>1. 提案のうち、賛成するところ</h2>
+<table class="stack">
+<thead><tr><th>提案の中身</th><th>評価</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td>段階や確認点が多すぎる</td><td class="ok">賛成</td><td>前のページの D1〜D4・E0〜E6 は、起こりうることを全部並べた表です。実際に必要なのはその一部なので、4章で3段階に減らします。</td></tr>
+<tr><td>A<sub>i</sub> をゾーンごとに探す</td><td class="ok">賛成</td><td>世帯数はメッシュ（ゾーン）ごとのデータがあるので、ゾーンごとの A<sub>i</sub> はデータで決まります。</td></tr>
+<tr><td>λ<sub>k</sub> は固定、λ<sub>A</sub> だけエルボー法</td><td class="ok">賛成</td><td>罰の重みを全部エルボー法で選ぶと、組み合わせが増えすぎます。1つに絞るのは妥当です（ただし λ<sub>k</sub> の影響は最後に感度分析で1回確かめる）。</td></tr>
+<tr><td>GA を「どんと」大きくする</td><td class="ok">条件つき賛成</td><td>探す値が37個のときは、個体数・世代数を増やすほど確実になります。ただし約1700個では、増やしても足りるかどうか分かりません（3章）。</td></tr>
+<tr><td>k<sub>i</sub> もゾーンごとに探す</td><td class="ng">反対</td><td>ゾーンごとの k<sub>i</sub> を決めるデータがありません（2章）。</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="band">
+<h2>2. 一番の問題：分からない値の数がデータの数より多い</h2>
+<div class="two">
+<div>
+<p>今の較正で使っているデータは次の3種類です。</p>
+<ul>
+<li>世帯数：<b>ゾーン（メッシュ）ごと</b>、約850個</li>
+<li>家賃：<b>市区町村ごと</b>（住宅・土地統計調査）、31個</li>
+<li>床面積：<b>市区町村ごと</b>、31個</li>
+</ul>
+<p>合わせて約910個です。それに対して、提案で探す値は約1700個あります。データより約800個多い分は、データからは決まりません。</p>
+<p>k<sub>i</sub> は「家賃に対して床をどれだけ供給するか」を表す値で、家賃と床面積のデータで決まります。ところが、そのデータは市区町村単位です。なので、データが決められるのは<b>市区町村ごとの k<sub>i</sub> の水準</b>までです。同じ市区町村の中でどのゾーンの k<sub>i</sub> が高いかは、データでは分かりません。</p>
+</div>
+<figure style="margin:0">
+<svg viewBox="0 0 420 250" role="img" aria-label="提案で探す値 約1700個に対し、データは約910個。データの内訳は世帯数約850、家賃31、床面積31。">
+<text x="0" y="20" font-size="14" font-weight="700">数の比べ（横の長さ＝個数）</text>
+<text x="0" y="62" font-size="13">提案で探す値</text>
+<rect x="0" y="70" width="400" height="26" style="fill:var(--warn)" opacity=".85"/>
+<text x="6" y="88" font-size="12" style="fill:#fff">k_i 847 ＋ A_i 847 ＋ 5変数 ＝ 約1700</text>
+<text x="0" y="128" font-size="13">データ</text>
+<rect x="0" y="136" width="200" height="26" style="fill:var(--ac)"/>
+<rect x="200" y="136" width="7.3" height="26" style="fill:var(--ac)" opacity=".6"/>
+<rect x="207.3" y="136" width="7.3" height="26" style="fill:var(--ac)" opacity=".35"/>
+<text x="6" y="154" font-size="12" style="fill:#fff">世帯数 約850</text>
+<text x="222" y="154" font-size="12">＋家賃31＋床31 ＝ 約910</text>
+<text x="0" y="194" font-size="13">代案で探す値</text>
+<rect x="0" y="202" width="208" height="26" style="fill:var(--ac)" opacity=".5"/>
+<text x="6" y="220" font-size="12">A_i 847 ＋ k_i 32 ＋ 5 ＝ 884</text>
+</svg>
+<figcaption class="cap">代案（4章）なら、探す値の数がデータの数を下回ります。</figcaption>
+</figure>
+</div>
+
+<h3>その結果どうなるか</h3>
+<ul>
+<li><b>GA がうまく探せなかった場合</b>：較正11と同じで、ゾーン別 k<sub>i</sub> の並びは初期の乱数で決まります（種どうしの相関 0.04〜0.08 でした）。地図にしても意味を説明できません。</li>
+<li><b>GA が完璧に探せた場合</b>：同じ市区町村の中で、どのゾーンの k<sub>i</sub> を上げても下げても、データとの合い方はほとんど変わりません（世帯数のずれは A<sub>i</sub> が埋め合わせます）。差がつくのは罰だけで、罰は「0.1から離れるほど大きい」ので、<b>同じ市区町村の中では k<sub>i</sub> がほぼ同じ値</b>にそろうはずです。つまり、うまく探せた場合の答えは、較正12（市区町村ごとに1つ）に近づくと考えられます。</li>
+</ul>
+<div class="box"><p style="margin:0">なので、市区町村ごとにまとめたのは手抜きの妥協ではありません。<b>データで決められる細かさに合わせた</b>、ということです。論文では「家賃・床面積が市区町村単位なので、k<sub>i</sub> も市区町村単位で推定する」と書けば、査読でも通りやすい説明になります。逆に、ゾーン別 k<sub>i</sub> が自然になるのは、ゾーン別の家賃・床面積データ（以前の試行03で使った @home のような）を目標に使う場合です。</p></div>
+
+<h3>A<sub>i</sub> と k<sub>i</sub> が同じ穴を埋め合う</h3>
+<p>ゾーンの世帯数を増やすには、A<sub>i</sub> を上げても k<sub>i</sub> を下げても効きます。両方をゾーン別に探すと、この2つが同じずれを取り合います。その結果、k<sub>i</sub> に残った乱数のばらつきが A<sub>i</sub> の地図にそのまま写ります。A<sub>i</sub> の地図は論文で見せたい結果のはずなので、これは困ります。</p>
+<p>さらに、エルボー法の曲線（λ<sub>A</sub> を変えたときのデータ誤差）も λ<sub>k</sub> で形が変わります。λ<sub>k</sub> が小さいと、k<sub>i</sub> が A<sub>i</sub> の代わりにずれを吸収できるからです。λ<sub>k</sub> を「多少恣意的でも固定」にする場合、その恣意性が A<sub>i</sub> の選び方にまで入ってきます。</p>
+</div>
+
+<div class="band">
+<h2>3. 二つめの問題：時間と、「一発でできたか」を確かめられないこと</h2>
+<p>これまでの記録から、評価1回にかかる時間（9並列、待ち時間で見た値）は、18拠点で約0.16秒、47拠点で約0.4秒、842拠点で約4〜6秒です。</p>
+<p>次の表は、「どんと増やす」の例として個体数500・3000世代（評価150万回）で見積もったものです。較正11は852個を評価1.5万回で探して、損失0.46〜0.58で止まりました（同じ範囲に0.370の点があるのに）。探す値が2倍の約1700個になるので、評価が100倍あれば足りるかどうかは<b>分かりません</b>。</p>
+<table class="stack">
+<thead><tr><th>設定</th><th>1本（λ<sub>A</sub> 1つ）</th><th>エルボー法（λ<sub>A</sub> 4つ）</th></tr></thead>
+<tbody>
+<tr><td>18拠点</td><td class="n">約3日</td><td class="n">約11日</td></tr>
+<tr><td>47拠点</td><td class="n">約7日</td><td class="n">約4週間</td></tr>
+<tr><td>842拠点</td><td class="n">約3か月</td><td class="n">現実的でない</td></tr>
+</tbody>
+</table>
+<p class="note">見積もりは記録上の評価時間から計算したもので、実測ではありません。A<sub>i</sub> が入っても評価1回の時間はほぼ変わらない前提です。</p>
+
+<div class="box w"><p style="margin:0"><b>「一発でできた」とは、1本だけでは言えません。</b>GA は止まったところが一番良い答えかどうかを教えてくれません。確かめる方法は「種を変えてもう1本回し、同じ答えになるか見る」ことで、結局2本以上必要になります。較正11も、1本だけ見ていたら探しきれていないことに気づけませんでした。種を変えた3本を比べて、初めて分かったことです。</p></div>
+
+<p>もう1つ、初期集団の問題もあります。たとえば逆算した A<sub>i</sub> を初期個体に入れると、約1700次元の GA はほとんどその近くから動かず、「GA が見つけた答え」と言いにくくなります。逆に乱数だけから始めると、較正11と同じく探しきれません。</p>
+</div>
+
+<div class="band">
+<h2>4. 代案：同じ損失を、A<sub>i</sub> の部分だけ計算で解く</h2>
+<p>提案と<b>同じ損失関数</b>（データ誤差 ＋ λ の罰 ＋ λ<sub>k</sub> の罰 ＋ λ<sub>A</sub> の罰）を最小にします。違うのは、探し方を2つに分けるところだけです。</p>
+<ul>
+<li><b>外側</b>：GA で37個（5変数＋市区町村別 k<sub>i</sub> 32個）を探す。37個なら GA で探しきれることは、較正12で確かめ済み。ここで個体数と世代数を「どんと」増やす（例：100個体×500世代）。</li>
+<li><b>内側</b>：GA が1つの候補（37個）を評価するたびに、その候補で損失が一番小さくなる A<sub>i</sub>（847個）を計算で求める。A<sub>i</sub> は損失がなめらかに変わる値なので、勾配（どちらに動かせば損失が減るか）を使う計算で解けます。勾配には、すでに作った正確なヤコビ行列が使えます。</li>
+</ul>
+<p>こうすると、「外側の一番良い37個 ＋ そのときの一番良い A<sub>i</sub>」は、884個を同時に探したときの一番良い答えと<b>数学的に同じもの</b>になります。探し方を変えただけで、解いている問題は同じです。</p>
+<p>都市経済学の定量モデル（例：Ahlfeldt ほか 2015, Econometrica のベルリンのモデル）でも、ゾーンごとのアメニティは探索ではなく計算（逆算）で求め、探索は少数の構造パラメータに限るのが標準的なやり方です。λ<sub>A</sub>=0 にすると、この代案は逆算と同じになります。</p>
+
+<figure style="margin:16px 0">
+<svg viewBox="0 0 640 150" role="img" aria-label="簡単になった流れ：D 4設定を比べる、E λAを4通りとエルボー法、F 通勤ODで確認。">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--ac)"/></marker></defs>
+<rect x="4" y="20" width="190" height="100" style="fill:var(--soft);stroke:var(--ac)"/>
+<text x="99" y="48" text-anchor="middle" font-weight="700">D 4設定を比べる</text>
+<text x="99" y="72" text-anchor="middle" font-size="12">A_i=1、37個を GA</text>
+<text x="99" y="92" text-anchor="middle" font-size="12">種1。差が小さい</text>
+<text x="99" y="108" text-anchor="middle" font-size="12">ときだけ種を足す</text>
+<line x1="196" y1="70" x2="222" y2="70" style="stroke:var(--ac)" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="225" y="20" width="190" height="100" style="fill:var(--soft);stroke:var(--ac)"/>
+<text x="320" y="48" text-anchor="middle" font-weight="700">E λ_A を4通り</text>
+<text x="320" y="72" text-anchor="middle" font-size="12">外側 GA 37個、</text>
+<text x="320" y="92" text-anchor="middle" font-size="12">内側で A_i を計算</text>
+<text x="320" y="108" text-anchor="middle" font-size="12">エルボー法で選ぶ</text>
+<line x1="417" y1="70" x2="443" y2="70" style="stroke:var(--ac)" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="446" y="20" width="190" height="100" style="fill:var(--soft);stroke:var(--ac)"/>
+<text x="541" y="48" text-anchor="middle" font-weight="700">F 確かめる</text>
+<text x="541" y="72" text-anchor="middle" font-size="12">選んだλ_Aで種2を1本</text>
+<text x="541" y="92" text-anchor="middle" font-size="12">λ_k の感度を1回</text>
+<text x="541" y="108" text-anchor="middle" font-size="12">通勤ODと比べる</text>
+</svg>
+<figcaption class="cap">前のページの D1〜D4・E0〜E6 の確認点と、α／β の比べ合い（E1）はなくなります。</figcaption>
+</figure>
+
+<h3>提案と代案の比べ</h3>
+<table class="stack">
+<thead><tr><th></th><th>提案（全部 GA で一発）</th><th>代案（A<sub>i</sub> は内側で計算）</th></tr></thead>
+<tbody>
+<tr><td>GA で探す値</td><td>約1700個</td><td>37個</td></tr>
+<tr><td>k<sub>i</sub></td><td>ゾーン別（並びは罰と乱数で決まる）</td><td>市区町村別（データで決まる細かさ）</td></tr>
+<tr><td>A<sub>i</sub></td><td>ゾーン別（GA の乱数が混ざる）</td><td>ゾーン別（同じ候補なら毎回同じ値）</td></tr>
+<tr><td>探しきれるか</td><td>分からない（較正11より厳しい）</td><td>37個は較正12で確認済み。内側は計算なので乱数によらない</td></tr>
+<tr><td>時間（18拠点、λ<sub>A</sub> 4つ）</td><td>約11日、足りる保証なし</td><td>見込み1〜2日（内側の計算で評価1回が3〜5倍に延びると仮定）</td></tr>
+<tr><td>842拠点</td><td>不可能</td><td>λ<sub>A</sub> 1つで数日。842が選ばれた場合だけ相談</td></tr>
+<tr><td>作る手間</td><td>ほぼなし（今のコードで探す範囲を広げるだけ）</td><td>内側の計算を作る（2〜3日）。正しく最小になっているかの確認も必要</td></tr>
+</tbody>
+</table>
+<div class="box w"><p style="margin:0"><b>代案の弱いところ</b>：内側の計算は新しく作るので、バグや「最小になりきらない」ことがありえます。作ったら、(1) λ<sub>A</sub> を大きくすると A<sub>i</sub>→1 になる、(2) λ<sub>A</sub>→0 で逆算と一致する、(3) 小さな例で、GA で A<sub>i</sub> も探した結果より損失が悪くない、の3点を確かめます。評価1回が想定より遅い場合（10倍以上など）は、前のページの β（GA と A<sub>i</sub> の計算を交互に行う）に切り替えます。</p></div>
+</div>
+
+<div class="band">
+<h2>5. 決めてほしいこと</h2>
+<div class="cards">
+<div class="card">
+<span class="tag">判断9</span>
+<h3 style="margin-top:4px">段階Eの探し方</h3>
+<ul>
+<li><span class="rec">推奨：代案。</span>k<sub>i</sub> は市区町村別のまま、A<sub>i</sub> はゾーン別で、内側の計算で求める。GA は37個で、個体数・世代数を増やす。λ<sub>k</sub> は固定、λ<sub>A</sub> をエルボー法で選ぶ。</li>
+<li>提案どおり（約1700個を GA で）：まず18拠点・λ<sub>A</sub> 1つで1本回し（約3日）、種2の1本と比べてから続けるかを決める。</li>
+</ul>
+<p class="note">代案を選ぶと、前のページの判断7（α と β を比べる）は不要になります。判断5（段階Dの種）と判断8（目安の数字）は、代案でもそのまま使えます。</p>
+</div>
+<div class="card">
+<span class="tag w">論文への影響</span>
+<h3 style="margin-top:4px">どちらでも書くこと</h3>
+<ul>
+<li>k<sub>i</sub> を市区町村単位にした理由（家賃・床面積のデータの単位）。</li>
+<li>λ<sub>k</sub> を固定した値と、その感度分析。</li>
+<li>λ<sub>A</sub> をエルボー法で選んだ図。</li>
+</ul>
+<p class="note">これはまだ project_log の検討で、論文に載せるかどうかはユーザーが決めます。</p>
+</div>
+</div>
+</div>
+
+</body>
+</html>
