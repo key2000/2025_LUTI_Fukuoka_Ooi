@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>k を全体で1つにして、ゾーンの違いはアメニティだけにする案</title>
+<meta name="claude:search" content="都市モデルで、建設投入の単価 k_i をゾーン別から圏域共通に戻し、ゾーンの違いをアメニティ A_i だけで表す案の意味と、妥協として許されるかを検討した判断ページ。k と γ0 が区別できないことの数値確認つき。白地に深い青緑の報告書風。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。前の判断ページと同じ見た目。
+   PICTURE: ゾーンの違いがどこから来るか（需要側・供給側）の2列図、簡単になった流れ。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e);--warn:light-dark(#b4432b,#f08a6f);--ok:light-dark(#2f6f3a,#7cc98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,44px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(26px,4.2vw,40px)/1.25 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink);text-wrap:balance}
+h3{font-size:17px;margin:18px 0 6px}
+p,li{max-width:74ch}
+p{margin:0 0 12px}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.lead{font-size:17px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Noto Sans JP",sans-serif;fill:var(--ink)}
+.box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
+.box.w{border-left-color:var(--warn)}
+.eq{background:var(--cell);padding:8px 12px;margin:8px 0 12px;overflow-x:auto;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.card{border:1px solid var(--rule);padding:16px 18px}
+.card ul{margin:8px 0 10px;padding-left:1.3em}.card li{margin:4px 0}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+.tag.w{color:var(--warn);border-color:var(--warn)}
+.rec{color:var(--ac);font-weight:700}
+.note,.cap{font-size:14px;color:var(--mut)}
+.ok{color:var(--ok);font-weight:700}.ng{color:var(--warn);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+@media(max-width:600px){.cards{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="band">
+<h1>k を全体で1つにする案は「あり」。ただしそのとき A<sub>i</sub> は「アメニティ」より広い意味になる</h1>
+<p class="meta">2026-12-15 ・ ブランチ center-scheme-amenity ・ 未確定（project_log/employment-centers）</p>
+<p class="lead">k<sub>i</sub> をゾーン別にするのをやめ、α や θ と同じように圏域全体で共通の値にする案です。そうすると、ゾーンごとに違う値は A<sub>i</sub> だけになります。</p>
+<p>結論から言うと、この案は<b>妥協というより、データの単位に素直な設定</b>として説明できます。共通の k は先生の元のモデルの設定（k=0.1）でもあります。さらに、共通の k は γ<sub>0</sub> と区別できないことが分かったので、推定する必要もありません（3章）。</p>
+<p>代わりに気をつけることが2つあります。(1) A<sub>i</sub> は純粋な「住環境の良さ」ではなく、<b>モデルで説明しきれないゾーンの違いを全部まとめた値</b>になります。(2) 家賃・床面積の合い方が悪くなるかもしれません。(2) は1本比べれば分かります。</p>
+</div>
+
+<div class="band">
+<h2>1. k<sub>i</sub> はもともと何を表していたか</h2>
+<p>モデルでは、デベロッパーが土地 G と建設の投入 K を組み合わせて床をつくります。k<sub>i</sub> は<b>その建設投入1単位の値段</b>（建設費の単価）です。床の量は次の式で決まります。</p>
+<div class="eq">床面積 F<sub>i</sub> ＝ γ<sub>0</sub> ×（平均家賃<sub>i</sub> × γ<sub>0</sub> γ<sub>1</sub> ÷ k<sub>i</sub>）<sup>γ<sub>1</sub>/(1−γ<sub>1</sub>)</sup> × 使える土地 G<sub>i</sub></div>
+<p>k<sub>i</sub> が小さいほど、同じ家賃でも床を多く（高く）建てます。較正でゾーン別・市区町村別に k<sub>i</sub> を動かしたとき、実際に k<sub>i</sub> が吸収していたのは、文字どおりの建設費の差というより次のようなものです。</p>
+<ul>
+<li>容積率などの規制の違い（都心は高く建てられ、郊外の住宅地は低くしか建てられない）</li>
+<li>古い低層の住宅地のように、家賃の割に床が少ない（建て替えが進んでいない）場所</li>
+<li>地形や敷地の形など、建てやすさの違い</li>
+</ul>
+<p>較正12では、福岡市の区で 0.13〜0.17 と低く、粕屋町・新宮町など福岡市東側の町で 0.20〜0.23 と高くなっていました。「都心ほど高く建てやすい」という傾向を k<sub>i</sub> が拾っていたと読めます。</p>
+</div>
+
+<div class="band">
+<h2>2. k を共通にすると、ゾーンの違いはどこから来るか</h2>
+<figure style="margin:0 0 12px">
+<svg viewBox="0 0 640 300" role="img" aria-label="ゾーンの世帯数の違いを生むもの。需要側：通勤の便と賃金（データ）、A_i（推定）。供給側：家賃（モデル内で決まる）、使える土地G0_i（データ）、農地との競合θ_L（共通）、建て方k（共通にする）。規制などの供給側の違いはA_iに入る。">
+<text x="160" y="22" text-anchor="middle" font-weight="700">住みたい側（需要）</text>
+<text x="480" y="22" text-anchor="middle" font-weight="700">建てる側（供給）</text>
+<rect x="10" y="36" width="300" height="44" style="fill:var(--soft);stroke:var(--rule)"/>
+<text x="20" y="63" font-size="13">通勤のしやすさ・賃金（データとモデル）</text>
+<rect x="10" y="90" width="300" height="44" style="fill:var(--ac)" opacity=".9"/>
+<text x="20" y="117" font-size="13" style="fill:#fff" font-weight="700">A_i：ゾーンごとに推定（唯一のゾーン別の値）</text>
+<rect x="330" y="36" width="300" height="44" style="fill:var(--soft);stroke:var(--rule)"/>
+<text x="340" y="63" font-size="13">家賃（モデルの中で決まる）</text>
+<rect x="330" y="90" width="300" height="44" style="fill:var(--soft);stroke:var(--rule)"/>
+<text x="340" y="117" font-size="13">使える土地 G0_i（データ）</text>
+<rect x="330" y="144" width="300" height="44" style="fill:var(--soft);stroke:var(--rule)"/>
+<text x="340" y="171" font-size="13">農地との競合 θ_L（共通）</text>
+<rect x="330" y="198" width="300" height="44" style="fill:var(--cell);stroke:var(--warn)" stroke-dasharray="4 3"/>
+<text x="340" y="225" font-size="13">建て方 k（共通にする）＝規制の差は表さない</text>
+<path d="M330 220 C 250 220, 230 170, 230 136" style="fill:none;stroke:var(--warn)" stroke-width="2" marker-end="url(#a2)"/>
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--warn)"/></marker></defs>
+<text x="10" y="270" font-size="13" style="fill:var(--warn)">表さなくなった供給側の違い（規制・古い住宅地など）は、</text>
+<text x="10" y="290" font-size="13" style="fill:var(--warn)">世帯数を合わせるときに A_i が肩代わりする</text>
+</svg>
+</figure>
+<p>考え方は、ほぼ書いてくれたとおりです。</p>
+<ul>
+<li><b>建て方（建設費）は圏域でどこでも同じ</b>と置く。ゾーンごとの床の量の違いは、家賃の違い（モデルの中で決まる）と、使える土地の量（データ）だけから生まれる。</li>
+<li><b>ゾーンごとに住む人の多さが違う理由のうち、通勤・賃金・家賃・土地で説明しきれない分は、すべて A<sub>i</sub> の違い</b>として表す。</li>
+</ul>
+<div class="box w"><p style="margin:0"><b>一つだけ注意</b>：A<sub>i</sub> は「住環境の良さ」だけでなく、モデルに入っていない<b>供給側の違い</b>も吸収します。たとえば、容積率が高くて世帯数が多いゾーンは、モデルの中では「人気がある（A<sub>i</sub> が高い）」と解釈されます。なので論文では、A<sub>i</sub> を「アメニティ」と呼ぶ場合でも、「観測されないゾーン固有の要因をまとめた値（住環境の良さが中心だが、規制などの影響も含む）」と書いておくのが正確です。都市経済学の定量モデル（例：Ahlfeldt ほか 2015）でも、アメニティはこのような「残差」として扱われていて、同じ注意書きがあります。</p></div>
+</div>
+
+<div class="band">
+<h2>3. 共通の k は推定しなくてよい（γ<sub>0</sub> と区別できない）</h2>
+<p>式を見ると、γ<sub>0</sub> と k は、床面積の式でも地代の式でも、いつも同じ組み合わせで出てきます。</p>
+<div class="eq">γ<sub>0</sub><sup>1/(1−γ<sub>1</sub>)</sup> ÷ k<sup>γ<sub>1</sub>/(1−γ<sub>1</sub>)</sup></div>
+<p>なので、k を2倍にしても、γ<sub>0</sub> を 2<sup>γ<sub>1</sub></sup> 倍にすれば、モデルの答えは全く同じになります。k が全ゾーン共通なら、k を動かすことは γ<sub>0</sub> を動かすことと同じ意味しかありません。</p>
+<p>そのため、<b>k は 0.1 に固定し、γ<sub>0</sub> だけを推定する</b>のが正しいやり方です（k=0.1 は単位の決め方にあたります）。GA で探す値は5個だけになります。</p>
+<p id="numcheck">数値でも確かめました（18拠点、x0 の点、A<sub>i</sub>=1）。k を 0.05・0.1・0.2 に変え、γ<sub>0</sub> を上の式に合わせて動かすと、罰を除いたデータとの損失は3つとも <b>0.8471121047</b> で、10桁まで一致しました。違いは罰の分だけです。</p>
+<table><thead><tr><th>k</th><th>γ<sub>0</sub></th><th>罰を除いた損失</th></tr></thead><tbody>
+<tr><td class="n">0.05</td><td class="n">0.13195</td><td class="n">0.8471121047</td></tr>
+<tr><td class="n">0.1</td><td class="n">0.20000</td><td class="n">0.8471121047</td></tr>
+<tr><td class="n">0.2</td><td class="n">0.30314</td><td class="n">0.8471121047</td></tr>
+</tbody></table>
+<p class="note">確認スクリプト：project_log/employment-centers/04_amenity-term/check_k_gamma0.R</p>
+</div>
+
+<div class="band">
+<h2>4. 妥協としてありか</h2>
+<table class="stack">
+<thead><tr><th></th><th>k 共通（0.1固定）</th><th>k 市区町村別（前のページの代案）</th></tr></thead>
+<tbody>
+<tr><td>ゾーン別の値</td><td>A<sub>i</sub> だけ</td><td>A<sub>i</sub>（＋市区町村別 k<sub>i</sub> 32個）</td></tr>
+<tr><td>GA で探す値</td><td>5個</td><td>37個</td></tr>
+<tr><td>データとの対応</td><td>ゾーン別の未知数1つ ⇔ ゾーン別のデータ1つ（世帯数）。きれいに対応する</td><td>市区町村別の家賃・床面積（62個）に k<sub>i</sub> 32個を当てる</td></tr>
+<tr><td>家賃・床面積の合い方</td><td>悪くなる可能性あり（較正12では k<sub>i</sub> が 0.10〜0.23 と2倍ほど違っていた）</td><td>良い</td></tr>
+<tr><td>A<sub>i</sub> の意味</td><td>供給側の違いも含む</td><td>供給側の違いの一部を k<sub>i</sub> が取るので、A<sub>i</sub> は住環境に近い</td></tr>
+<tr><td>説明のしやすさ</td><td>先生の元のモデルと同じ k。理由も「建設費は圏域共通」と一言</td><td>「家賃・床面積のデータが市区町村単位なので」と説明が要る</td></tr>
+<tr><td>計算</td><td>速い。842拠点でも数時間で回せる見込み</td><td>842拠点は数日</td></tr>
+</tbody>
+</table>
+<p><b>妥協としては十分ありです。</b>むしろ、ゾーン別の未知数とゾーン別のデータが1対1で対応するので、何がデータで決まっていて何が仮定かが一番はっきりする設定です。</p>
+<p>この案で失うものは「家賃・床面積が市区町村ごとにどれだけ合うか」だけです。どれだけ失うかは、1本比べれば分かります。また、今回のシナリオは雇用の再配置で、規制（容積率）を変えるシナリオではありません。なので、供給側の違いを A<sub>i</sub> がまとめて持っていても、シナリオの比べ方への影響は小さいと考えられます。容積率の緩和のような政策を扱うなら、k<sub>i</sub>（か規制のデータ）が必要になります。</p>
+
+<h3>こうすると流れがさらに簡単になる</h3>
+<table class="stack">
+<thead><tr><th>段階</th><th>やること</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>4設定（K=1・18・47・842）を、k=0.1・A<sub>i</sub>=1 で、5個の GA で比べる。5個なら種によるずれはほぼ出ない。</td></tr>
+<tr><td>E</td><td>選んだ設定で λ<sub>A</sub> を4通り。GA は5個、A<sub>i</sub> は内側の計算で求める。エルボー法で λ<sub>A</sub> を選ぶ。</td></tr>
+<tr><td>F</td><td>確かめ：同じ λ<sub>A</sub> で k を市区町村別（37個）にした1本と比べる。家賃・床面積の誤差の差が小さければ k 共通で確定。大きければ、市区町村別を本体にするか相談。あわせて通勤ODとの比較。</td></tr>
+</tbody>
+</table>
+<p class="note">比べる目安：データ誤差（罰を除く）の差が 0.02 未満なら「k 共通で十分」。0.02 は較正12の種どうしの差から決めた仮の値です。</p>
+</div>
+
+<div class="band">
+<h2>5. 決めてほしいこと</h2>
+<div class="cards">
+<div class="card">
+<span class="tag">判断10</span>
+<h3 style="margin-top:4px">k の扱い</h3>
+<ul>
+<li><span class="rec">推奨：k は全体共通（0.1固定）を本体にする。</span>ゾーン別の値は A<sub>i</sub> だけ。段階Fで、市区町村別 k との比べを1本だけ行う。</li>
+<li>市区町村別 k を本体にする（前のページの代案のまま）。</li>
+</ul>
+<p class="note">どちらでも、A<sub>i</sub> は内側の計算で求め、λ<sub>A</sub> はエルボー法で選びます（判断9の代案）。</p>
+</div>
+<div class="card">
+<span class="tag w">論文に書くこと（k 共通の場合）</span>
+<ul>
+<li>建設費（k）は圏域共通と仮定し、k=0.1 に固定（γ<sub>0</sub> と区別できないため）。</li>
+<li>A<sub>i</sub> は住環境の良さに加え、規制などの観測されない要因も含むこと。</li>
+<li>市区町村別 k にした場合との比較（頑健性の確認）。</li>
+</ul>
+<p class="note">まだ project_log の検討で、論文に載せるかどうかはユーザーが決めます。</p>
+</div>
+</div>
+</div>
+
+</body>
+</html>
