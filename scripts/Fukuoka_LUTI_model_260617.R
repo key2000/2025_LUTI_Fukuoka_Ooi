@@ -488,6 +488,7 @@ parkPrice=outer(LR.o$mean_value*0.03/365*12.5,LR.d$mean_value*0.03/365*12.5,FUN=
 # initial utilty vector
 v_j_vec0=rep(270,nz_work) #50→500→100→80→60
 v_start=log(v_j_vec0)
+amenity_i <- rep(1, nz_res)  # 261215: 居住地アメニティ A_i（効用に掛け算。project_log/employment-centers/04）
 
 # functions for LU model####
 #土地利用モデル：与えられた効用水準下での立地，消費量
@@ -496,7 +497,7 @@ caluculate_model_state<-function(v_j_vec){ # v_j_vec=exp(v_j_vec2); v_j_vec=exp(
   # v_j_matrix = matrix(v_equilibrium, nrow = nz_res, ncol = nz_work, byrow = TRUE)
   
   #eq.11
-  r_ij_H=(alpha_0*disposable_income_ij/v_j_matrix)^(1/alpha_a)
+  r_ij_H=(alpha_0*amenity_i*disposable_income_ij/v_j_matrix)^(1/alpha_a)  # 261215: A_i
   r_ij_H[is.nan(r_ij_H)]<-0
   
   #eq.12
@@ -571,10 +572,10 @@ gapf_vj<-function(v_j_vec2){ # v_j_vec2=v_start,
 }
 
 # 261214: gapf のヤコビ行列 dL_j/d(log v_m) の解析式（導出・確認は project_log/employment-centers/03_fast-equilibrium/）
-jac_equilibrium <- function(u, disp_inc, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i) {
+jac_equilibrium <- function(u, disp_inc, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i, amen = 1) {
   alpha_0 <- ((1 - alpha_a) ^ (1 - alpha_a)) * (alpha_a ^ alpha_a)
   pg <- gamma_1 / (1 - gamma_1)
-  r <- (alpha_0 * disp_inc / matrix(exp(u), nrow(disp_inc), ncol(disp_inc), byrow = TRUE)) ^ (1 / alpha_a)
+  r <- (alpha_0 * amen * disp_inc / matrix(exp(u), nrow(disp_inc), ncol(disp_inc), byrow = TRUE)) ^ (1 / alpha_a)  # 261215: A_i
   r[is.nan(r)] <- 0
   e <- exp(theta_H * r); e[r == 0] <- 0
   P <- e / pmax(rowSums(e, na.rm = TRUE), 1e-9)
@@ -593,7 +594,7 @@ jac_equilibrium <- function(u, disp_inc, alpha_a, gamma_0, gamma_1, theta_H, the
   J
 }
 jac_vj <- function(v_j_vec2) {
-  jac_equilibrium(v_j_vec2, disposable_income_ij, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i)
+  jac_equilibrium(v_j_vec2, disposable_income_ij, alpha_a, gamma_0, gamma_1, theta_H, theta_L, k_i, amenity_i)
 }
 use_analytic_jac <- getOption("luti_analytic_jac", TRUE)  # 261214: FALSE で従来の数値微分
 warm_start_lu    <- getOption("luti_warm_start", TRUE)    # 261214: FALSE で毎回 v_start から解く
@@ -889,6 +890,7 @@ calibration_fitness_housing_survey <- function(x) {
   theta_H_c <- x[4]
   theta_L_c <- x[5]
   k_i_c     <- x[6:(5 + nz_res)]        # ゾーン別k_i（GAの探索対象、長さnz_res）
+  amen_c    <- amenity_i                # 261215: A_i（今は固定）
 
   tryCatch({
 
@@ -911,7 +913,7 @@ calibration_fitness_housing_survey <- function(x) {
 
       calc_state_local <- function(v_j_vec) {
         v_j_mat  <- matrix(v_j_vec, nrow = nz_res, ncol = nz_work, byrow = TRUE)
-        r_ij_H   <- (alpha_0_c * disp_inc_l / v_j_mat) ^ (1 / alpha_a_c)
+        r_ij_H   <- (alpha_0_c * amen_c * disp_inc_l / v_j_mat) ^ (1 / alpha_a_c)  # 261215: A_i
         r_ij_H[is.nan(r_ij_H)] <- 0
         exp_r    <- exp(theta_H_c * r_ij_H)
         exp_r[r_ij_H == 0] <- 0
@@ -941,7 +943,7 @@ calibration_fitness_housing_survey <- function(x) {
         s$L_j_tilde - L_j_hat$L_j_hat
       }
 
-      jac_local <- if (use_analytic_jac) function(u) jac_equilibrium(u, disp_inc_l, alpha_a_c, gamma_0_c, gamma_1_c, theta_H_c, theta_L_c, k_i_c)
+      jac_local <- if (use_analytic_jac) function(u) jac_equilibrium(u, disp_inc_l, alpha_a_c, gamma_0_c, gamma_1_c, theta_H_c, theta_L_c, k_i_c, amen_c)
       res_lu <- nleqslv(
         x       = if (warm_start_lu) u_prev_local else v_start,  # 261214: 前回の解から
         fn      = gapf_local,
@@ -1130,7 +1132,7 @@ if (run_ga_852dim) {
     "omega_j_matrix", "L_j_hat",
     "G0_i", "phi", "phi_pub", "rr_a",
     "nz_res", "nz_work", "v_start",
-    "jac_equilibrium", "use_analytic_jac", "warm_start_lu",
+    "jac_equilibrium", "use_analytic_jac", "warm_start_lu", "amenity_i",
     "k_lower", "k_upper",
     "household",
     "assign_traffic", "makegraph", "get_distance_matrix",
@@ -1255,6 +1257,8 @@ theta_L <- best_params_global["theta_L"]
 k_i <- calib_result$k_i
 # 261210: 長さ違いは黙って使い回されるので止める（道路網の修正前の較正は847、修正後の居住ゾーンは883。project_log/road-network/01）
 if (length(k_i) != nz_res) stop("k_i の長さ ", length(k_i), " が居住ゾーン数 ", nz_res, " と違う。この道路網で較正をやり直す")
+amenity_i <- if (is.null(calib_result$A_i)) rep(1, nz_res) else calib_result$A_i  # 261215: 無ければ1
+if (length(amenity_i) != nz_res) stop("A_i の長さ ", length(amenity_i), " が居住ゾーン数 ", nz_res, " と違う")
 # k_iが正しく代入されているか確認
 length(k_i)
 range(k_i, na.rm = TRUE)
@@ -2831,8 +2835,8 @@ delta_vj_2 <- exp(scn2_v) - exp(scn0_v)
 delta_vj_1_mat <- matrix(delta_vj_1, nrow=nz_res, ncol=nz_work, byrow=TRUE)
 delta_vj_2_mat <- matrix(delta_vj_2, nrow=nz_res, ncol=nz_work, byrow=TRUE)
 
-EV1_mat <- (1/alpha_0) * scn0_state$r_ij_H^alpha_a * delta_vj_1_mat
-EV2_mat <- (1/alpha_0) * scn0_state$r_ij_H^alpha_a * delta_vj_2_mat
+EV1_mat <- (1/alpha_0) * scn0_state$r_ij_H^alpha_a * delta_vj_1_mat / amenity_i  # 261215: /A_i
+EV2_mat <- (1/alpha_0) * scn0_state$r_ij_H^alpha_a * delta_vj_2_mat / amenity_i
 
 # 台形公式 (式24): l_i_j行列をそのまま使う　千円/月
 Benefit.2_1 <- sum((scn0_state$l_i_j + scn1_state$l_i_j) / 2 * EV1_mat, na.rm=TRUE)
