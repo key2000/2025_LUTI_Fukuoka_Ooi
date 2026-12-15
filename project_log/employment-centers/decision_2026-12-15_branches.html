@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>段階DからE：結果しだいの分かれ道</title>
+<meta name="claude:search" content="都市モデルの較正で、探す値が多いと乱数の種で結果がぶれる原因（GAの探索不足とデータで決まらないこと）を前の試行の数字で示し、4設定の較正（段階D）からアメニティの推定（段階E）までの各確認点で、結果ごとに次に何をするかの分かれ道を表と図で整理した判断ページ。白地に深い青緑の報告書風。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた研究メモ。結論→証拠→分かれ道→判断。前の判断ページと同じ見た目。
+   IDEA: 実験計画の分岐表。確認点ごとに「結果 → 次」。
+   PICTURE: 較正11と12の損失の棒（探しきれなかった証拠）と、D→E の縦の流れ図。
+   COLOUR/TYPE: 白地・墨色・深い青緑 #0b5d63、注意は朱 #b4432b。見出し Noto Serif JP、本文 Noto Sans JP。
+   LAYOUT: 結論、なぜぶれるか、全体の流れ、確認点ごとの表、判断カード。600px以下で1列。 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mut:light-dark(#5b6168,#9aa7a8);--rule:light-dark(#dfe3e6,#24343a);--ac:light-dark(#0b5d63,#5cc3c9);--soft:light-dark(#eef5f5,#132326);--cell:light-dark(#e9ecee,#1d2a2e);--warn:light-dark(#b4432b,#f08a6f);--ok:light-dark(#2f6f3a,#7cc98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,44px) max(5vw,16px);max-width:1100px;margin:0 auto}
+h1{font:600 clamp(28px,4.4vw,42px)/1.2 "Noto Serif JP",serif;margin:0 0 12px;text-wrap:balance}
+h2{font:600 23px/1.35 "Noto Serif JP",serif;margin:0 0 14px;padding-top:12px;border-top:2px solid var(--ink);text-wrap:balance}
+h3{font-size:17px;margin:18px 0 6px}
+p,li{max-width:74ch}
+p{margin:0 0 12px}
+.meta{color:var(--mut);font-size:14px;margin:0 0 18px}
+.lead{font-size:17px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Noto Sans JP",sans-serif;fill:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.box{background:var(--soft);border-left:3px solid var(--ac);padding:12px 16px;margin:12px 0}
+.box.w{border-left-color:var(--warn)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:8px}
+.card{border:1px solid var(--rule);padding:16px 18px}
+.card ol{margin:8px 0 10px;padding-left:1.3em}.card li{margin:4px 0}
+.tag{display:inline-block;font-size:13px;color:var(--ac);border:1px solid var(--ac);padding:0 8px;margin-bottom:6px}
+.tag.w{color:var(--warn);border-color:var(--warn)}
+.rec{color:var(--ac);font-weight:700}
+.note,.cap{font-size:14px;color:var(--mut)}
+.go{color:var(--ok);font-weight:700}.back{color:var(--warn);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap}
+code{font-size:.92em;background:var(--cell);padding:0 4px;overflow-wrap:anywhere}
+.cp{border-top:1px solid var(--rule);padding-top:10px;margin-top:22px}
+.cp h3{margin-top:0}
+.cp .q{color:var(--mut);font-size:14px;margin-bottom:4px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cards{grid-template-columns:1fr}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="band">
+<h1>種でぶれたのは、半分は GA の限界。だから段階Eは探し方から確かめる</h1>
+<p class="meta">2026-12-15 ・ ブランチ center-scheme-amenity ・ 未確定（project_log/employment-centers）</p>
+<p class="lead">較正11（852個を探す）で種ごとに答えがばらばらになった原因は2つあります。<b>①GA が探しきれていなかった</b>（設定の限界）と、<b>②そもそもデータで決まらない方向がある</b>、です。数字で確かめると、①ははっきり起きていました。</p>
+<p>段階Eで A<sub>i</sub>（883個）を GA で探すと、同じ①が起きる見込みが高いです。そこで段階Eの最初に「GA で884個を探す方式」と「GA は37個のまま、A<sub>i</sub> は別の計算で決める方式」を<b>1本ずつ試して比べる</b>確認点を入れました。そのうえで、段階DからEまでの確認点ごとに、結果がどうなら次へ進み、どうなら戻るかを決めておきます。</p>
+</div>
+
+<div class="band">
+<h2>1. 種でぶれるのは GA の限界か</h2>
+<div class="two">
+<div>
+<p>2つの原因は、見分ける方法があります。</p>
+<ul>
+<li><b>①探しきれていない</b>：もっと良い答えがあるのに、GA がそこまでたどり着けずに止まった。種ごとに止まる場所が違うので、答えがぶれる。<b>探し方を変えれば直る。</b></li>
+<li><b>②データで決まらない</b>：当てはまりがほぼ同じ答えが、谷底のように一列に並んでいる。どこで止まっても損失は同じなので、答えがぶれる。<b>探し方を変えても直らない。</b>罰（正則化）で1点に決めるしかない。</li>
+</ul>
+<p><b>決め手</b>：較正12の答え（32グループの k<sub>i</sub>）は、各ゾーンにグループの値を配っただけのものです。なので、<b>較正11の探す範囲（ゾーン別847個）の中にも、そのまま入っています</b>。同じ目的関数で −0.370 になる点が範囲内にあるのに、較正11の3本はどれも −0.46〜−0.58 で止まりました。</p>
+<p>もし②だけが原因なら、較正11も少なくとも −0.370 くらいまでは行けたはずです。<b>行けなかったので、①が起きていた</b>ことになります。</p>
+</div>
+<div>
+<svg viewBox="0 0 420 300" role="img" aria-label="較正11と12の最終損失">
+<text x="0" y="16" font-size="13" style="fill:var(--mut)">最終の損失（小さいほど良い）</text>
+<g font-size="13">
+<line x1="120" y1="28" x2="120" y2="262" stroke="var(--rule)"/>
+<!-- scale: 0 -> x120, 0.6 -> x400 ; 1 unit = 466.7px -->
+<text x="112" y="52" text-anchor="end">11 種1</text><rect x="120" y="38" width="272.5" height="20" fill="var(--warn)" opacity=".75"/><text x="386" y="53" text-anchor="end" style="fill:#fff" font-size="12">0.584</text>
+<text x="112" y="82" text-anchor="end">11 種2</text><rect x="120" y="68" width="215.6" height="20" fill="var(--warn)" opacity=".75"/><text x="340" y="83" font-size="12">0.462</text>
+<text x="112" y="112" text-anchor="end">11 種3</text><rect x="120" y="98" width="226.3" height="20" fill="var(--warn)" opacity=".75"/><text x="350" y="113" font-size="12">0.485</text>
+<text x="112" y="162" text-anchor="end">12 種1</text><rect x="120" y="148" width="172.7" height="20" fill="var(--ac)"/><text x="297" y="163" font-size="12">0.370</text>
+<text x="112" y="192" text-anchor="end">12 種2</text><rect x="120" y="178" width="179.7" height="20" fill="var(--ac)"/><text x="304" y="193" font-size="12">0.385</text>
+<text x="112" y="222" text-anchor="end">12 種3</text><rect x="120" y="208" width="172.7" height="20" fill="var(--ac)"/><text x="297" y="223" font-size="12">0.370</text>
+<line x1="292.7" y1="30" x2="292.7" y2="236" stroke="var(--ac)" stroke-dasharray="4 4"/>
+<text x="292.7" y="252" text-anchor="middle" font-size="12" style="fill:var(--ac)">較正11の範囲内にもある点</text>
+</g>
+</svg>
+<p class="cap">較正11（852個、朱）と較正12（37個、青緑）の最終損失。どちらも基準年2021・同じ目的関数。点線の位置の答えは較正11でも選べたのに、3本とも届かなかった。</p>
+</div>
+</div>
+
+<h3>なぜ探しきれなかったか（GA の設定の限界）</h3>
+<table class="stack">
+<thead><tr><th>理由</th><th>較正11で見えたこと</th></tr></thead>
+<tbody>
+<tr><td><b>人数が足りない</b></td><td>50個体で852個の値を探していた。GA は「良い個体どうしを混ぜる（交叉）」ことで進むが、50個体では852の方向を十分に試せない</td></tr>
+<tr><td><b>早すぎる収束</b></td><td>最後の世代では50個体がほぼ同じになっていた（値ごとの標準偏差 約3×10<sup>−4</sup>）。全員が似てしまうと、混ぜても新しい答えが出ず、その場で止まる</td></tr>
+<tr><td><b>世代が足りない</b></td><td>300世代でもまだ良くなり続けていた（未収束）</td></tr>
+</tbody>
+</table>
+<p>ただし②も起きていたと考えられます。ゾーン別の k<sub>i</sub> は、データ（世帯数・家賃・床面積）だけでは1つ1つは決まらないので、たとえ探しきれても罰で決めるしかありません。<b>つまり「GA を強くすれば解決」ではなく、「①は探し方で、②は罰で」それぞれ対処が要ります。</b></p>
+
+<h3>37個なら大丈夫か</h3>
+<p>較正12（37個）は、3本の種の損失が 0.370・0.385・0.370 でそろい、5変数も、市区町村別 k<sub>i</sub> の並び（種どうしの相関 0.68〜0.86）もそろいました。<b>37個なら今の GA 設定で探しきれています。</b>ただし種2は 0.015 だけ悪い所で止まったので、<b>種1本だと0.015前後の「運のずれ」はありえます</b>。下の分かれ道の目安は、この数字から決めました。</p>
+
+<div class="box w"><b>段階Eへの意味</b>：A<sub>i</sub> を GA で探すと値は約884個で、較正11とほぼ同じ規模です。逆算の A<sub>i</sub> を初期集団に入れても、①が起きる心配は残ります。しかも①が起きると、「種どうしで A<sub>i</sub> がそろわない」のが①のせいか②のせいか区別できなくなり、エルボー法で λ<sub>A</sub> の下限を読む材料が使えなくなります。</div>
+
+<h3>段階Eの2つの方式</h3>
+<table class="stack">
+<thead><tr><th>方式</th><th>中身</th><th>長所</th><th>短所</th></tr></thead>
+<tbody>
+<tr><td><b>α：GA で884個</b>（今の案）</td><td>5変数＋k<sub>i</sub> 32＋A<sub>i</sub> を全部 GA で探す。損失に λ<sub>A</sub> の罰を足す。逆算の A<sub>i</sub> を初期集団に入れる</td><td>先生の助言そのままの形。作るのが簡単（今の GA に値を足すだけ）</td><td>較正11と同じく探しきれない心配。世代を大きく増やす必要があるかもしれない</td></tr>
+<tr><td><b>β：交互に解く</b>（新案）</td><td>(1) A<sub>i</sub> を固定して37個を GA で探す（段階Dと同じ）。(2) 37個を固定して、「データ誤差＋λ<sub>A</sub> の罰」が一番小さくなる A<sub>i</sub> を計算で求める（罰付きの逆算）。(1)(2) を答えが動かなくなるまで繰り返す</td><td>GA は37個のままなので探しきれる。A<sub>i</sub> は計算で決まるので種に左右されない。λ<sub>A</sub> とエルボー法はそのまま使える</td><td>(2) の計算を新しく作る必要がある（1〜2日）。繰り返すぶん GA を何回か回す</td></tr>
+</tbody>
+</table>
+<p class="note">β の (2) は、λ<sub>A</sub> = 0 なら今までの「逆算（案d）」と同じ計算になり、λ<sub>A</sub> を大きくするほど A<sub>i</sub> が1に引き戻されます。均衡の解析ヤコビアン（段階B）があるので、A<sub>i</sub> を少し変えたときに世帯数がどう変わるか（勾配）も計算で出せます。</p>
+</div>
+
+<div class="band">
+<h2>2. 全体の流れ（段階D → E）</h2>
+<svg viewBox="0 0 432 640" role="img" aria-label="段階DからEの流れ図">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink)"/></marker></defs>
+<g font-size="13">
+<rect x="60" y="6" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="25" text-anchor="middle">D1 18拠点を種1で較正（約40分）</text><text x="210" y="42" text-anchor="middle" font-size="12" style="fill:var(--mut)">設定・時間・答えの健全さを見る</text>
+<line x1="210" y1="50" x2="210" y2="72" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="74" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="93" text-anchor="middle">D2 47・K=1・842 を種1で較正</text><text x="210" y="110" text-anchor="middle" font-size="12" style="fill:var(--mut)">842は最初の数世代で時間を測る</text>
+<line x1="210" y1="118" x2="210" y2="140" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="142" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="161" text-anchor="middle">D3 4設定の損失を比べる</text><text x="210" y="178" text-anchor="middle" font-size="12" style="fill:var(--mut)">差が0.02未満なら種2・3を足す</text>
+<line x1="210" y1="186" x2="210" y2="208" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="210" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="229" text-anchor="middle">D4 選んだ設定を種2・3で確認</text><text x="210" y="246" text-anchor="middle" font-size="12" style="fill:var(--mut)">5変数がそろうか（較正12と同じ確認）</text>
+<line x1="210" y1="254" x2="210" y2="276" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="278" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="297" text-anchor="middle">E0 逆算の A_i を計算（λ_A=0 の端）</text><text x="210" y="314" text-anchor="middle" font-size="12" style="fill:var(--mut)">極端な値のメッシュの数を見る</text>
+<line x1="210" y1="322" x2="210" y2="344" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="346" width="300" height="44" fill="var(--soft)" stroke="var(--warn)"/><text x="210" y="365" text-anchor="middle">E1 方式αとβを λ_A=0.05 で1本ずつ</text><text x="210" y="382" text-anchor="middle" font-size="12" style="fill:var(--warn)">損失の小さい方式に決める</text>
+<line x1="210" y1="390" x2="210" y2="412" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="414" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="433" text-anchor="middle">E2 λ_A = 0.2・0.1・0.05・0.01 で較正</text><text x="210" y="450" text-anchor="middle" font-size="12" style="fill:var(--mut)">＋ λ_A=0（E0）を右端の点に</text>
+<line x1="210" y1="458" x2="210" y2="480" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="482" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="501" text-anchor="middle">E3 エルボーを読む・E4 A_i がそろうか</text><text x="210" y="518" text-anchor="middle" font-size="12" style="fill:var(--mut)">ひじが無い・端にある場合の分かれ道</text>
+<line x1="210" y1="526" x2="210" y2="548" stroke="var(--ink)" marker-end="url(#ar)"/>
+<rect x="60" y="550" width="300" height="44" fill="var(--soft)" stroke="var(--ac)"/><text x="210" y="569" text-anchor="middle">E5 感度分析（λ_k）・E6 2位の設定で再確認</text><text x="210" y="586" text-anchor="middle" font-size="12" style="fill:var(--mut)">A_i を入れても設定の順位が同じか</text>
+<line x1="210" y1="594" x2="210" y2="616" stroke="var(--ink)" marker-end="url(#ar)"/>
+<text x="210" y="632" text-anchor="middle">段階F（通勤ODで検証）</text>
+<path d="M60,166 H24 V30 H58" fill="none" stroke="var(--warn)" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<text x="20" y="100" font-size="11" style="fill:var(--warn)" transform="rotate(-90 20 100)" text-anchor="middle">異常なら戻る</text>
+<path d="M360,506 H396 V368 H362" fill="none" stroke="var(--warn)" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<text x="404" y="437" font-size="11" style="fill:var(--warn)" transform="rotate(90 404 437)" text-anchor="middle">そろわなければ方式を見直す</text>
+</g>
+</svg>
+<p class="cap">朱の枠（E1）は今回新しく足した確認点。点線の矢印は、結果が悪いときに戻る先。各確認点の詳しい分かれ道は次の節。</p>
+</div>
+
+<div class="band">
+<h2>3. 確認点ごとの分かれ道</h2>
+<p>「<span class="go">次へ</span>」は予定どおり進む場合、「<span class="back">対処</span>」は望んだ結果でなかったときにやることです。目安の数字は、較正12の種によるずれ（損失で0.015、k<sub>i</sub> の相関0.68〜0.86）をもとにした仮の値です。</p>
+
+<div class="cp">
+<h3>D1　18拠点・種1（最初の1本）</h3>
+<p class="q">見ること：答えが健全か。新しい道路網・手段選択の係数で、較正の仕組みが正しく動いているか。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>損失が較正12（0.370）と同じくらいか小さい。5変数が探す範囲の端に張り付いていない</td><td class="go">次へ</td><td>D2 へ</td></tr>
+<tr><td>5変数のどれかが範囲の端に張り付いた</td><td class="back">対処</td><td>その変数の範囲を広げて回し直す（範囲が狭すぎて本当の答えが外にある可能性）</td></tr>
+<tr><td>300世代で、最後の50世代にまだ0.01以上良くなっている</td><td class="back">対処</td><td>最後の集団から続けて世代を足す（初期集団に今の最良解を入れて再開）。4設定とも同じ世代数にそろえる</td></tr>
+<tr><td>損失が較正12より大幅に悪い（例：0.45以上）</td><td class="back">対処</td><td>道路網・手段選択の差し替えで何かが壊れていないか調べる（交通量や所要時間の分布を、修正前と並べる）。較正は止める</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>D2　47・K=1・842を種1</h3>
+<p class="q">見ること：時間と、各設定の答えの健全さ（D1と同じ基準）。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>842の最初の5世代の時間から見て、300世代が3日以内に終わる</td><td class="go">次へ</td><td>そのまま回す（初期集団に47拠点の最良解を1個入れる）</td></tr>
+<tr><td>3日を超えそう</td><td class="back">対処</td><td>先に47拠点との差を見る：47拠点の答えを842拠点で評価した損失（1回、約30秒）が47拠点自身より明らかに良くなければ、842の較正は後回しにし、まず47までで D3 を行う</td></tr>
+<tr><td>K=1 の損失が18拠点より小さい</td><td class="back">対処</td><td>想定と逆（通勤先1つの方が当てはまる）。中心地や賃金の入力を確かめる。問題が無ければ、それ自体を結果として記録する</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>D3　4設定を比べて1つ選ぶ</h3>
+<p class="q">見ること：損失（データ誤差）の差が、種による運のずれ（約0.015）より大きいか。4設定とも探す値は同じ37個なので、損失をそのまま比べられる。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>1位と2位の差が0.02以上</td><td class="go">次へ</td><td>1位の設定を選ぶ</td></tr>
+<tr><td>差が0.02未満</td><td class="back">対処</td><td>上位の設定だけ種2・3を足し、3本の最良で比べ直す</td></tr>
+<tr><td>種を足しても差が0.02未満</td><td class="back">対処</td><td>「当てはまりは同じ」と判断し、<b>中心地の少ない方</b>を選ぶ（少ない仮定で同じ説明ができる＋段階Eの計算が軽い）。通勤ODが手に入れば、その当てはまりで決める</td></tr>
+<tr><td>842が1位だが、47との差が小さい（0.02〜0.05）</td><td>要相談</td><td>段階Eは842で回すと1本が数日になる。47で段階Eを行い、842は D3 の結果として示すだけにするか、判断を仰ぐ</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>D4　選んだ設定を種2・3で確認</h3>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>損失の差が0.02以内、5変数の差が1割以内、市区町村別 k<sub>i</sub> の相関0.7以上</td><td class="go">次へ</td><td>本体の結果は種1（較正12と同じ決め方）。E0 へ</td></tr>
+<tr><td>5変数か k<sub>i</sub> がそろわない</td><td class="back">対処</td><td>37個でも探しきれていない。個体数を50→100にして回し直す（時間2倍）。それでもそろわなければ、k<sub>i</sub> の罰 λ<sub>k</sub> を上げる候補として段階Eの感度分析で扱う</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>E0　逆算の A<sub>i</sub>（λ<sub>A</sub>=0 の端）</h3>
+<p class="q">見ること：逆算が収束するか。極端な A<sub>i</sub> がどれくらい出るか。家賃・床面積の当てはまりが良くなるか。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>収束し、A<sub>i</sub> が 0.5〜2 の外に出るメッシュが1割未満</td><td class="go">次へ</td><td>この A<sub>i</sub> を E1 の出発点にする。A<sub>i</sub> の探索範囲は 0.5〜2 を基本にする</td></tr>
+<tr><td>極端なメッシュが多い（世帯がほぼ0のメッシュなど）</td><td class="back">対処</td><td>世帯数の少ないメッシュを世帯数の誤差から外すか、A<sub>i</sub> に上限・下限を付ける。どちらにするかはその時点で判断を仰ぐ</td></tr>
+<tr><td>収束しない</td><td class="back">対処</td><td>一度に動かす量（ステップ）を小さくする。均衡が解けない A<sub>i</sub> では、決まった初期値から解き直す</td></tr>
+<tr><td>A<sub>i</sub> を入れても家賃・床面積の当てはまりがほとんど変わらない</td><td>記録</td><td>A<sub>i</sub> は世帯数だけを合わせている（残差の入れ物）ことになる。段階Eは続けるが、論文での A<sub>i</sub> の解釈に注意が要る</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>E1　方式αとβを1本ずつ（λ<sub>A</sub>=0.05）</h3>
+<p class="q">見ること：同じ λ<sub>A</sub> で、どちらが小さい損失（データ誤差＋罰）にたどり着くか。α が β より悪ければ、α は探しきれていない（較正11と同じ①）。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>β の損失が α より0.02以上小さい</td><td class="go">次へ</td><td><b>β に決める</b>。α は探しきれない証拠として記録（論文で方式を選んだ理由になる）</td></tr>
+<tr><td>差が0.02未満</td><td class="go">次へ</td><td>どちらでもよい。種に左右されない β を基本にし、α は確認用に1本残す</td></tr>
+<tr><td>α の方が0.02以上小さい</td><td class="back">対処</td><td>β の交互の繰り返しが途中で止まっている。繰り返しの回数を増やすか、α に切り替える（α なら種は3本ずつ要る）</td></tr>
+<tr><td>β の繰り返しで答えが行ったり来たりして落ち着かない</td><td class="back">対処</td><td>A<sub>i</sub> を更新する量を半分ずつにする（なまらせる）。それでも落ち着かなければ α に切り替える</td></tr>
+</tbody>
+</table>
+<p class="note">時間の目安（18拠点の場合）：α は1本 約40分〜（世代を増やすとその分延びる）。β は GA 1本（約40分）×繰り返し2〜3回。</p>
+</div>
+
+<div class="cp">
+<h3>E2〜E3　λ<sub>A</sub> を4通り、エルボーを読む</h3>
+<p class="q">縦軸はデータ誤差 D（罰を除く）、横軸は λ<sub>A</sub>（左が大きい）。右端に λ<sub>A</sub>=0（E0 の逆算）を置く。</p>
+<table class="stack">
+<thead><tr><th>結果（曲線の形）</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>途中ではっきり折れ曲がる</td><td class="go">次へ</td><td>ひじの λ<sub>A</sub> を選ぶ</td></tr>
+<tr><td>ひじが右端（0.01）にあり、まだ下がっている</td><td class="back">対処</td><td>0.005・0.002 を足す。ただし先生の範囲（1〜10%）の外になるので、E4 で A<sub>i</sub> がそろうかを特に厳しく見る</td></tr>
+<tr><td>左端（0.2）からすでに平ら（A<sub>i</sub> を自由にしても誤差がほとんど下がらない）</td><td>結果</td><td><b>A<sub>i</sub> は要らない</b>という結果。A<sub>i</sub>=1 のまま段階Fへ。「中心地の設定で十分説明できる」こと自体が論文の結果になる</td></tr>
+<tr><td>ひじが無く、まっすぐ下がり続ける</td><td class="back">対処</td><td>エルボー法では決まらない。E4（そろう下限）と、通勤ODの当てはまり（段階F）で選ぶ。それも無理なら、先生の範囲の中央 0.05 を採り、前後の λ<sub>A</sub> で結論が変わらないことを感度分析で示す</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>E4　選んだ λ<sub>A</sub> で A<sub>i</sub> が決まっているか</h3>
+<p class="q">β の場合：出発点を変えて（A<sub>i</sub>=1 からと、逆算からと）同じ A<sub>i</sub> になるか。α の場合：種1・2・3（うち1本は逆算を初期集団に入れない）で A<sub>i</sub> の相関。</p>
+<table class="stack">
+<thead><tr><th>結果</th><th>判定</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>A<sub>i</sub> の相関0.7以上（較正12の k<sub>i</sub> と同じ水準）</td><td class="go">次へ</td><td>E5 へ</td></tr>
+<tr><td>相関が低い</td><td class="back">対処</td><td>その λ<sub>A</sub> では A<sub>i</sub> が決まっていない。相関が0.7以上になる一番小さい λ<sub>A</sub> を選び直す（エルボーより大きい λ<sub>A</sub> になる）</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="cp">
+<h3>E5〜E6　感度分析と、設定の順位の再確認</h3>
+<table class="stack">
+<thead><tr><th>確認</th><th>結果</th><th>次にやること</th></tr></thead>
+<tbody>
+<tr><td>E5：λ<sub>k</sub> = 0.01・0.2 にする</td><td>A<sub>i</sub> の地図の並び（相関0.7以上）とシナリオの結論が変わらない</td><td><span class="go">次へ</span>：段階Fへ</td></tr>
+<tr><td></td><td>大きく変わる</td><td><span class="back">対処</span>：需要側（A<sub>i</sub>）と供給側（k<sub>i</sub>）の分け方が結論を左右する、と論文に書く。λ<sub>A</sub>×λ<sub>k</sub> の格子に広げるかは、そのとき判断を仰ぐ</td></tr>
+<tr><td>E6：D3 で2位だった設定にも、選んだ λ<sub>A</sub> で A<sub>i</sub> を入れる（1本）</td><td>順位が変わらない</td><td><span class="go">次へ</span>：「A<sub>i</sub> を入れても設定の比較は同じ」と書ける</td></tr>
+<tr><td></td><td>順位が入れ替わる</td><td><span class="back">対処</span>：A<sub>i</sub> が中心地の違いを吸収している。D の比較は「A<sub>i</sub> なし」と「あり」の両方を示し、どちらで設定を選ぶかは判断を仰ぐ</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="band">
+<h2>4. 決めてほしいこと</h2>
+<div class="cards">
+<div class="card">
+<span class="tag">判断5（保留の続き）</span>
+<h3>段階Dの種の数</h3>
+<ol>
+<li><span class="rec">推奨：4設定とも種1。</span>D3 で差が0.02未満の設定だけ種2・3を足し、選んだ設定は D4 で種2・3を回す。842は種1だけ（約1.5〜3日）。</li>
+<li>4設定とも種1・2・3（842は1〜2週間）。</li>
+</ol>
+<p class="note">37個なら種でそろうことは較正12で確かめ済みなので、種2・3は「念のため」の役割です。</p>
+</div>
+<div class="card">
+<span class="tag w">判断7（新）</span>
+<h3>段階Eの方式</h3>
+<ol>
+<li><span class="rec">推奨：E1 で α と β を1本ずつ試し、損失で決める。</span>β の (2) の計算を作るのに1〜2日。段階Dの GA が回っている間に作れる。</li>
+<li>α だけ（今の案のまま）。作るのは簡単だが、探しきれないと E4 の判定ができない。</li>
+<li>β だけ。α を試さないので、「なぜ GA で全部探さなかったか」を較正11の結果だけで説明することになる。</li>
+</ol>
+</div>
+<div class="card">
+<span class="tag">判断8（新）</span>
+<h3>分かれ道の目安の数字</h3>
+<p>損失の差0.02、相関0.7、A<sub>i</sub> の範囲 0.5〜2、842の時間の上限3日。</p>
+<ol>
+<li><span class="rec">推奨：この仮の値で始め、D1 の結果を見て必要なら直す。</span></li>
+<li>別の値にする（どれをどうしたいか教えてください）。</li>
+</ol>
+</div>
+</div>
+<p class="note">関連：較正11・12の記録は project_log/calibration/11_ga-base2021-random-init/meta.md と 12_ga-base2021-ki-by-mun/meta.md。λ<sub>A</sub> とエルボー法の説明は「ペナルティの重みの決め方」のページ、段階Dの準備は「次の段階：4設定の較正の前に決めること」のページ。</p>
+</div>
+
+</body>
+</html>
